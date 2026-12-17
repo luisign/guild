@@ -57,7 +57,6 @@ CERTIFICATE_HINT = (
 )
 
 def _code(error_string: str) -> str:
-    """Extrai o código curto (``ERR_...``) de textos como ``net::ERR_CONNECTION_REFUSED``."""
     return (error_string or "").strip().split("::")[-1]
 
 def network_error_message(error_string: str) -> tuple[str, str]:
@@ -67,17 +66,17 @@ def certificate_error_message(error_string: str) -> str:
     return _CERTIFICATE_MESSAGES.get(_code(error_string), _GENERIC_CERTIFICATE)
 
 _STYLE = """
-html{background:#f4f6fb}
+html{background:linear-gradient(#FFFFFF,#F2F4F3);min-height:100%}
 body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;
-     font-family:system-ui,-apple-system,"Segoe UI",sans-serif;color:#1c2333}
-main{max-width:34rem;padding:2rem 2.25rem;background:#fff;border-radius:16px;
-     box-shadow:0 8px 32px rgba(28,35,51,.10);margin:1.5rem}
+     font-family:system-ui,-apple-system,"Segoe UI",sans-serif;color:#171717}
+main{max-width:34rem;padding:2rem 2.25rem;background:#fff;border:1px solid #E5E5E2;border-radius:16px;
+     box-shadow:0 8px 32px rgba(25,35,45,.08);margin:1.5rem}
 h1{font-size:1.4rem;margin:0 0 .75rem}
 p{line-height:1.55;margin:.5rem 0}
-.url{word-break:break-all;color:#4a5568;font-size:.95rem}
-.hint{color:#4a5568;font-size:.95rem}
-.code{margin-top:1.25rem;font-size:.8rem;color:#718096;font-family:ui-monospace,monospace}
-.cert h1{color:#b3261e}
+.url{word-break:break-all;color:#6F6F6F;font-size:.95rem}
+.hint{color:#6F6F6F;font-size:.95rem}
+.code{margin-top:1.25rem;font-size:.8rem;color:#6F6F6F;font-family:ui-monospace,monospace}
+.cert h1{color:#B3261E}
 """
 
 def _page(title: str, body: str, css_class: str = "") -> str:
