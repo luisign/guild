@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from PySide6.QtCore import QRectF, Qt
 from PySide6.QtGui import QColor, QLinearGradient, QPainter, QPainterPath, QPen
-from PySide6.QtWidgets import QFrame
+from PySide6.QtWidgets import QFrame, QWidget
 
 from guild.ui import theme
 
@@ -16,6 +16,25 @@ class GlassFrame(QFrame):
         self._pad = SHADOW_LAYERS + 1 if self._effects else 1
         self._shadow_dy = 3 if self._effects else 0
         self.setContentsMargins(self._pad, self._pad, self._pad, self._pad + self._shadow_dy)
+        self.backdrop = None
+
+    def enable_backdrop(self, source: QWidget) -> None:
+        from guild.ui.backdrop import BackdropBlur, blur_enabled
+
+        if not blur_enabled():
+            return
+        self.backdrop = BackdropBlur(self, source)
+        self.backdrop.updated.connect(self.update)
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        if self.backdrop is not None:
+            self.backdrop.start()
+
+    def hideEvent(self, event):
+        super().hideEvent(event)
+        if self.backdrop is not None:
+            self.backdrop.stop()
 
     def _body(self) -> QRectF:
         return QRectF(self.contentsRect()).adjusted(0.5, 0.5, -0.5, -0.5)
@@ -46,9 +65,19 @@ class GlassFrame(QFrame):
             rect = body.adjusted(-spread, -spread, spread, spread).translated(0, self._shadow_dy)
             painter.drawRoundedRect(rect, r + spread, r + spread)
 
+        blurred = self.backdrop is not None and self.backdrop.image is not None
+        if blurred:
+            clip = QPainterPath()
+            clip.addRoundedRect(body, r, r)
+            painter.save()
+            painter.setClipPath(clip)
+            painter.drawImage(body, self.backdrop.image)
+            painter.restore()
+
+        top_alpha, bottom_alpha = (200, 150) if blurred else (theme.GLASS_TOP_ALPHA, theme.GLASS_ALPHA)
         fill = QLinearGradient(body.topLeft(), body.bottomLeft())
-        fill.setColorAt(0.0, QColor(255, 255, 255, theme.GLASS_TOP_ALPHA))
-        fill.setColorAt(1.0, QColor(255, 255, 255, theme.GLASS_ALPHA))
+        fill.setColorAt(0.0, QColor(255, 255, 255, top_alpha))
+        fill.setColorAt(1.0, QColor(255, 255, 255, bottom_alpha))
         painter.setBrush(fill)
         painter.setPen(QPen(QColor(sr, sg, sb, 26), 1))
         painter.drawRoundedRect(body, r, r)
