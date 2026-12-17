@@ -1,0 +1,112 @@
+from __future__ import annotations
+
+import os
+
+PALETTE = {
+    "background": "#FAFAF8",
+    "surface": "#FFFFFF",
+    "text": "#171717",
+    "icon": "#292929",
+    "icon_disabled": "#B4B4AE",
+    "text_secondary": "#6F6F6F",
+    "border": "#E5E5E2",
+    "map_line": "#D5D5D0",
+    "accent": "#222222",
+    "gradient_top": "#FFFFFF",
+    "gradient_bottom": "#F2F4F3",
+    "secure": "#1B6E3C",
+    "insecure": "#8A4B00",
+    "error": "#B3261E",
+}
+
+GLASS_TOP_ALPHA = 235
+GLASS_ALPHA = 184
+SHADOW_RGB = (25, 35, 45)
+SHADOW_ALPHA = 20
+
+def effects_enabled() -> bool:
+    return os.environ.get("GUILD_NO_EFFECTS", "").strip().lower() not in {"1", "true", "yes", "sim"}
+
+def _channel(value: int) -> float:
+    c = value / 255
+    return c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4
+
+def relative_luminance(hex_color: str) -> float:
+    h = hex_color.lstrip("#")
+    r, g, b = (int(h[i : i + 2], 16) for i in (0, 2, 4))
+    return 0.2126 * _channel(r) + 0.7152 * _channel(g) + 0.0722 * _channel(b)
+
+def contrast_ratio(foreground: str, background: str) -> float:
+    a, b = relative_luminance(foreground), relative_luminance(background)
+    lighter, darker = max(a, b), min(a, b)
+    return (lighter + 0.05) / (darker + 0.05)
+
+def blend(foreground_hex: str, alpha: float, background_hex: str) -> str:
+    fg = [int(foreground_hex[i : i + 2], 16) for i in (1, 3, 5)]
+    bg = [int(background_hex[i : i + 2], 16) for i in (1, 3, 5)]
+    return "#" + "".join(f"{round(f * alpha + b * (1 - alpha)):02X}" for f, b in zip(fg, bg))
+
+def stylesheet(effects: bool | None = None) -> str:
+    if effects is None:
+        effects = effects_enabled()
+    p = PALETTE
+    if effects:
+        window_bg = (
+            f"qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 {p['gradient_top']}, stop:1 {p['gradient_bottom']})"
+        )
+        hover, pressed = "rgba(23, 23, 23, 0.07)", "rgba(23, 23, 23, 0.13)"
+    else:
+        window_bg = p["background"]
+        hover, pressed = "#EFEFEC", "#E5E5E2"
+
+    def tint(key: str, alpha: float) -> str:
+        if not effects:
+            return blend(p[key], alpha, p["surface"])
+        h = p[key]
+        return f"rgba({int(h[1:3], 16)}, {int(h[3:5], 16)}, {int(h[5:7], 16)}, {alpha})"
+
+    return f"""
+QMainWindow {{ background: {window_bg}; }}
+QWidget {{ color: {p['text']}; font-size: 13px; }}
+QToolTip {{ background: {p['surface']}; color: {p['text']}; border: 1px solid {p['border']}; padding: 4px 6px; }}
+
+QToolButton {{
+    background: transparent; border: none; border-radius: 8px; padding: 6px; color: {p['text']};
+}}
+QToolButton:hover {{ background: {hover}; }}
+QToolButton:pressed {{ background: {pressed}; }}
+QToolButton:disabled {{ color: {p['icon_disabled']}; }}
+QToolButton::menu-indicator {{ image: none; width: 0; }}
+QToolButton#MapButton {{
+    padding: 6px 12px; font-weight: 600; border: 1px solid {p['border']}; background: {p['surface']};
+}}
+QToolButton#MapButton:hover {{ background: {hover}; }}
+
+QFrame#AddressField {{
+    background: {p['surface']}; border: 1px solid {p['border']}; border-radius: 10px;
+}}
+QFrame#AddressField[focused="true"] {{ border: 1px solid {p['accent']}; }}
+QFrame#AddressField QLineEdit {{
+    background: transparent; border: none; padding: 6px 4px; font-size: 14px;
+    selection-background-color: {p['accent']}; selection-color: {p['surface']};
+}}
+QFrame#AddressField QToolButton {{ padding: 4px; border-radius: 6px; }}
+
+QLabel#SecurityBadge {{ padding: 2px 8px; border-radius: 8px; font-size: 12px; font-weight: 600; }}
+QLabel#SecurityBadge[state="secure"] {{ color: {p['secure']}; background: {tint('secure', 0.10)}; padding: 2px 6px; }}
+QLabel#SecurityBadge[state="insecure"] {{ color: {p['insecure']}; background: {tint('insecure', 0.11)}; }}
+QLabel#SecurityBadge[state="error"] {{ color: {p['error']}; background: {tint('error', 0.10)}; }}
+
+QFrame#FindBar QLineEdit {{
+    background: {p['surface']}; border: 1px solid {p['border']}; border-radius: 8px; padding: 5px 8px;
+    selection-background-color: {p['accent']}; selection-color: {p['surface']};
+}}
+QFrame#FindBar QLineEdit:focus {{ border: 1px solid {p['accent']}; }}
+QFrame#FindBar QLabel {{ color: {p['text_secondary']}; font-size: 12px; }}
+
+QMenu {{ background: {p['surface']}; border: 1px solid {p['border']}; padding: 6px; }}
+QMenu::item {{ padding: 7px 24px 7px 14px; border-radius: 6px; }}
+QMenu::item:selected {{ background: {hover}; color: {p['text']}; }}
+QMenu::item:disabled {{ color: {p['text_secondary']}; }}
+QMenu::separator {{ height: 1px; background: {p['border']}; margin: 5px 8px; }}
+"""
