@@ -1,8 +1,10 @@
 from __future__ import annotations
 
 from PySide6.QtCore import Qt, Signal
-from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QLineEdit, QToolButton
+from PySide6.QtWidgets import QHBoxLayout, QLabel, QLineEdit, QToolButton
 
+from guild.ui.glass import GlassFrame
+from guild.ui.icons import icon
 
 class _FindField(QLineEdit):
     next_requested = Signal()
@@ -24,16 +26,13 @@ class _FindField(QLineEdit):
             return
         super().keyPressEvent(event)
 
-
-class FindBar(QFrame):
+class FindBar(GlassFrame):
     find_requested = Signal(str, bool)
     closed = Signal()
 
     def __init__(self, parent=None):
-        super().__init__(parent)
+        super().__init__(parent, radius=12.0)
         self.setObjectName("FindBar")
-        self.setFrameShape(QFrame.Shape.StyledPanel)
-        self.setAutoFillBackground(True)
 
         self.field = _FindField()
         self.field.setPlaceholderText("Localizar na página")
@@ -41,12 +40,12 @@ class FindBar(QFrame):
         self.counter = QLabel("")
         self.counter.setMinimumWidth(96)
         self.counter.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.previous_button = self._button("↑", "Resultado anterior (Shift+Enter)")
-        self.next_button = self._button("↓", "Próximo resultado (Enter)")
-        self.close_button = self._button("✕", "Fechar (Esc)")
+        self.previous_button = self._button("up", "Resultado anterior (Shift+Enter)")
+        self.next_button = self._button("down", "Próximo resultado (Enter)")
+        self.close_button = self._button("close", "Fechar (Esc)")
 
         layout = QHBoxLayout(self)
-        layout.setContentsMargins(8, 6, 8, 6)
+        layout.setContentsMargins(6, 4, 6, 4)
         layout.setSpacing(4)
         layout.addWidget(self.field)
         layout.addWidget(self.counter)
@@ -65,9 +64,9 @@ class FindBar(QFrame):
         self.hide()
 
     @staticmethod
-    def _button(text: str, tooltip: str) -> QToolButton:
+    def _button(icon_name: str, tooltip: str) -> QToolButton:
         button = QToolButton()
-        button.setText(text)
+        button.setIcon(icon(icon_name, 18))
         button.setToolTip(tooltip)
         button.setAutoRaise(True)
         return button
@@ -86,7 +85,6 @@ class FindBar(QFrame):
             self.closed.emit()
 
     def set_result(self, active: int, total: int) -> None:
-        """Atualiza o contador. ``active`` e ``total`` vêm de QWebEngineFindTextResult."""
         if not self.field.text():
             self.counter.setText("")
         elif total == 0:
