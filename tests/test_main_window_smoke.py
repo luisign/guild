@@ -8,7 +8,6 @@ from PySide6.QtTest import QTest
 from guild.ui.main_window import MainWindow
 from tests.helpers import make_page, show_and_settle, wait_until
 
-
 def test_navigation_flow(app, tmp_path):
     page_a = make_page(tmp_path, "a.html", "Pagina A")
     page_b = make_page(tmp_path, "b.html", "Pagina B")
@@ -34,10 +33,9 @@ def test_navigation_flow(app, tmp_path):
     win.forward_button.click()
     assert wait_until(lambda: "Pagina B" in win.windowTitle())
 
-    assert wait_until(lambda: win.reload_button.text() == "↻")
+    assert wait_until(lambda: win.reload_button.property("mode") == "reload")
 
     win.close()
-
 
 def test_address_is_not_overwritten_while_typing(app, tmp_path):
     page_a = make_page(tmp_path, "c.html", "Pagina C")
