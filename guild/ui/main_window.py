@@ -141,6 +141,7 @@ class MainWindow(QMainWindow):
         self.setCentralWidget(central)
 
         self.find_bar = FindBar(central)
+        self.find_bar.enable_backdrop(self.view)
         self.view.installEventFilter(self)
 
     def _build_menu(self) -> QMenu:
@@ -188,6 +189,7 @@ class MainWindow(QMainWindow):
         self.find_bar.closed.connect(self._on_find_closed)
         self.page.findTextFinished.connect(self._on_find_finished)
         self.page.error_changed.connect(self._update_security)
+        self.page.scrollPositionChanged.connect(self._on_scrolled)
 
         self.view.urlChanged.connect(self._on_url_changed)
         self.view.titleChanged.connect(self._on_title_changed)
@@ -238,6 +240,10 @@ class MainWindow(QMainWindow):
     def _on_find_finished(self, result) -> None:
         self.find_bar.set_result(result.activeMatch(), result.numberOfMatches())
 
+    def _on_scrolled(self, _position) -> None:
+        if self.find_bar.backdrop is not None and self.find_bar.isVisible():
+            self.find_bar.backdrop.kick()
+
     def _on_find_closed(self) -> None:
         self.page.findText("")
         self.view.setFocus()
@@ -248,6 +254,8 @@ class MainWindow(QMainWindow):
         x = max(geometry.left(), geometry.right() - self.find_bar.width() - 16)
         self.find_bar.move(x, geometry.top() + 12)
         self.find_bar.raise_()
+        if self.find_bar.backdrop is not None and self.find_bar.isVisible():
+            self.find_bar.backdrop.kick()
 
     def eventFilter(self, watched, event):
         if watched is self.view and event.type() in (QEvent.Type.Resize, QEvent.Type.Move):
@@ -320,7 +328,7 @@ class MainWindow(QMainWindow):
         if text:
             self.security_label.setPixmap(QPixmap())
             self.security_label.setText(text)
-        else:
+        else:  # conexão segura: só o cadeado
             self.security_label.setText("")
             self.security_label.setPixmap(icons.pixmap("lock", theme.PALETTE["secure"], 16))
         self.security_label.setToolTip(tooltip)
