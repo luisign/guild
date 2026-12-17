@@ -24,7 +24,6 @@ from tests.helpers import (
     wait_until,
 )
 
-
 @pytest.fixture
 def window(app):
     win = MainWindow()
@@ -65,7 +64,8 @@ def test_reload_retries_the_real_address(window, tmp_path):
         window.view.reload()
         assert wait_until(lambda: window.page.title() == "Voltou")
         assert window.page.error_kind is None
-        assert window.security_label.text() == "HTTP"
+        assert window.security_label.text() == "Não seguro"
+        assert window.security_label.property("state") == "insecure"
     finally:
         server.shutdown()
 
@@ -110,7 +110,7 @@ def test_certificate_error_is_rejected_with_own_page(window, https_server):
     assert "Nao deveria" not in window.page.title()
 
     assert window.security_label.isVisible()
-    assert window.security_label.text() == "ERRO"
+    assert window.security_label.text() == "Certificado inválido"
     assert window.security_label.property("state") == "error"
 
 def test_security_badge_for_http_page(window, tmp_path):
@@ -120,7 +120,8 @@ def test_security_badge_for_http_page(window, tmp_path):
         window.navigate(f"http://127.0.0.1:{port}/index.html")
         assert wait_until(lambda: window.page.title() == "Local HTTP")
         assert window.security_label.isVisible()
-        assert window.security_label.text() == "HTTP"
+        assert window.security_label.text() == "Não seguro"
+        assert window.security_label.property("state") == "insecure"
     finally:
         server.shutdown()
 
