@@ -8,3 +8,4 @@ __pycache__/
 *.sqlite
 *.db
 .spike-data/
+tools/blur_out/
