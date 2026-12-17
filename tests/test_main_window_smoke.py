@@ -1,42 +1,13 @@
-import os
-
-os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
-_flags = ["--disable-gpu"]
-if hasattr(os, "geteuid") and os.geteuid() == 0:
-    _flags.append("--no-sandbox")
-os.environ["QTWEBENGINE_CHROMIUM_FLAGS"] = " ".join(
-    filter(None, [os.environ.get("QTWEBENGINE_CHROMIUM_FLAGS", ""), *_flags])
-)
-
 import pytest
 
 pytest.importorskip("PySide6.QtWebEngineWidgets")
 
 from PySide6.QtCore import Qt, QUrl
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication
 
 from guild.ui.main_window import MainWindow
+from tests.helpers import make_page, show_and_settle, wait_until
 
-@pytest.fixture(scope="module")
-def app():
-    return QApplication.instance() or QApplication([])
-
-def wait_until(condition, timeout_ms=20000):
-    waited = 0
-    while not condition() and waited < timeout_ms:
-        QTest.qWait(50)
-        waited += 50
-    return condition()
-
-def show_and_settle(win):
-    win.show()
-    QTest.qWait(200)
-
-def make_page(tmp_path, name, title):
-    path = tmp_path / name
-    path.write_text(f"<!doctype html><title>{title}</title><h1>{title}</h1>", encoding="utf-8")
-    return path.as_uri()
 
 def test_navigation_flow(app, tmp_path):
     page_a = make_page(tmp_path, "a.html", "Pagina A")
@@ -66,6 +37,7 @@ def test_navigation_flow(app, tmp_path):
     assert wait_until(lambda: win.reload_button.text() == "↻")
 
     win.close()
+
 
 def test_address_is_not_overwritten_while_typing(app, tmp_path):
     page_a = make_page(tmp_path, "c.html", "Pagina C")
