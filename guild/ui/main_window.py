@@ -1,35 +1,48 @@
 from __future__ import annotations
 
-from PySide6.QtCore import QEvent, Qt, QTimer, QUrl, Signal
-from PySide6.QtGui import QKeySequence, QShortcut
+from PySide6.QtCore import QEvent, QSize, Qt, QTimer, QUrl, Signal
+from PySide6.QtGui import QColor, QKeySequence, QPalette, QPixmap, QShortcut
 from PySide6.QtWebEngineCore import QWebEnginePage, QWebEngineProfile
 from PySide6.QtWebEngineWidgets import QWebEngineView
 from PySide6.QtWidgets import (
     QApplication,
+    QFrame,
     QHBoxLayout,
     QLabel,
     QLineEdit,
     QMainWindow,
+    QMenu,
     QToolButton,
     QVBoxLayout,
     QWidget,
 )
 
 from guild.ui.browser_page import ERROR_CERTIFICATE, ERROR_NETWORK, BrowserPage
+from guild.ui import icons, theme
 from guild.ui.find_bar import FindBar
+from guild.ui.glass import GlassFrame
 from guild.utils.constants import APP_NAME, BLANK_URL
 from guild.utils.security import ERROR, INSECURE, NEUTRAL, SECURE, security_state
 from guild.utils.url_utils import DEFAULT_SEARCH_URL, resolve_input
 
 _SECURITY_BADGES = {
-    SECURE: ("HTTPS", "Conexão segura (HTTPS)", "#1b6e3c"),
-    INSECURE: ("HTTP", "Conexão não segura (HTTP): os dados não são criptografados", "#a15c00"),
-    ERROR: ("ERRO", "O certificado do site foi rejeitado", "#b3261e"),
+    SECURE: ("", "Conexão segura (HTTPS)"),
+    INSECURE: ("Não seguro", "Conexão não segura (HTTP): os dados não são criptografados"),
+    ERROR: ("Certificado inválido", "O certificado do site foi rejeitado"),
 }
 
 class AddressBar(QLineEdit):
 
     restore_requested = Signal()
+    focus_changed = Signal(bool)
+
+    def focusInEvent(self, event):
+        super().focusInEvent(event)
+        self.focus_changed.emit(True)
+
+    def focusOutEvent(self, event):
+        super().focusOutEvent(event)
+        self.focus_changed.emit(False)
 
     def keyPressEvent(self, event):
         if event.key() == Qt.Key.Key_Escape:
@@ -65,31 +78,62 @@ class MainWindow(QMainWindow):
             QTimer.singleShot(0, self.focus_address_bar)
 
     def _build_ui(self) -> None:
-        self.back_button = self._make_button("←", "Voltar (Alt+←)")
-        self.forward_button = self._make_button("→", "Avançar (Alt+→)")
-        self.reload_button = self._make_button("↻", "Atualizar (F5)")
+        self.setStyleSheet(theme.stylesheet())
+
+        self.back_button = self._make_button("back", "Voltar (Alt+←)")
+        self.forward_button = self._make_button("forward", "Avançar (Alt+→)")
+        self.reload_button = self._make_button("reload", "Atualizar (F5)")
+        self.reload_button.setProperty("mode", "reload")
+
+        self.map_button = QToolButton()
+        self.map_button.setObjectName("MapButton")
+        self.map_button.setText("Mapa")
+        self.map_button.setToolTip("Mapa de navegação (em breve)")
 
         self.security_label = QLabel()
-        self.security_label.setContentsMargins(6, 0, 6, 0)
+        self.security_label.setObjectName("SecurityBadge")
         self.security_label.hide()
 
         self.address = AddressBar()
         self.address.setPlaceholderText("Pesquisar ou digitar um endereço")
-        self.address.setClearButtonEnabled(True)
+        palette = self.address.palette()
+        palette.setColor(QPalette.ColorRole.PlaceholderText, QColor(theme.PALETTE["text_secondary"]))
+        self.address.setPalette(palette)
 
-        bar = QHBoxLayout()
-        bar.setContentsMargins(8, 8, 8, 8)
-        bar.setSpacing(6)
+        self.star_button = self._make_button("star", "Adicionar aos favoritos (em breve)", size=18)
+
+        self.address_field = QFrame()
+        self.address_field.setObjectName("AddressField")
+        self.address_field.setProperty("focused", False)
+        field_layout = QHBoxLayout(self.address_field)
+        field_layout.setContentsMargins(6, 4, 4, 4)
+        field_layout.setSpacing(4)
+        field_layout.addWidget(self.security_label)
+        field_layout.addWidget(self.address, 1)
+        field_layout.addWidget(self.star_button)
+
+        self.menu_button = self._make_button("more", "Menu")
+        self.menu_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        self.menu_button.setMenu(self._build_menu())
+
+        self.top_bar = GlassFrame(radius=14.0)
+        self.top_bar.setObjectName("TopBar")
+        bar = QHBoxLayout(self.top_bar)
+        bar.setContentsMargins(8, 6, 8, 6)
+        bar.setSpacing(4)
         bar.addWidget(self.back_button)
         bar.addWidget(self.forward_button)
         bar.addWidget(self.reload_button)
-        bar.addWidget(self.security_label)
-        bar.addWidget(self.address, 1)
+        bar.addWidget(self.map_button)
+        bar.addSpacing(6)
+        bar.addWidget(self.address_field, 1)
+        bar.addSpacing(2)
+        bar.addWidget(self.menu_button)
 
         layout = QVBoxLayout()
-        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setContentsMargins(2, 2, 2, 0)
         layout.setSpacing(0)
-        layout.addLayout(bar)
+        layout.addWidget(self.top_bar)
         layout.addWidget(self.view, 1)
 
         central = QWidget()
@@ -99,18 +143,42 @@ class MainWindow(QMainWindow):
         self.find_bar = FindBar(central)
         self.view.installEventFilter(self)
 
+    def _build_menu(self) -> QMenu:
+        menu = QMenu(self)
+        entries = [
+            ("Histórico\tCtrl+H", None),
+            ("Favoritos\tCtrl+Shift+O", None),
+            None,
+            ("Localizar na página\tCtrl+F", self.open_find_bar),
+            None,
+            ("Nova janela privada\tCtrl+Shift+N", None),
+            None,
+            ("Configurações\tCtrl+,", None),
+        ]
+        for entry in entries:
+            if entry is None:
+                menu.addSeparator()
+                continue
+            text, slot = entry
+            action = menu.addAction(text)
+            if slot is None:
+                action.setEnabled(False)
+            else:
+                action.triggered.connect(slot)
+        return menu
+
     @staticmethod
-    def _make_button(text: str, tooltip: str) -> QToolButton:
+    def _make_button(icon_name: str, tooltip: str, size: int = 20) -> QToolButton:
         button = QToolButton()
-        button.setText(text)
+        button.setIcon(icons.icon(icon_name, size))
+        button.setIconSize(QSize(size, size))
         button.setToolTip(tooltip)
-        button.setAutoRaise(True)
-        button.setMinimumWidth(32)
         return button
 
     def _connect_signals(self) -> None:
         self.address.returnPressed.connect(lambda: self.navigate(self.address.text()))
         self.address.restore_requested.connect(self._restore_address_text)
+        self.address.focus_changed.connect(self._on_address_focus_changed)
 
         self.back_button.clicked.connect(self.view.back)
         self.forward_button.clicked.connect(self.view.forward)
@@ -215,19 +283,28 @@ class MainWindow(QMainWindow):
 
     def _on_load_started(self) -> None:
         self._loading = True
-        self.reload_button.setText("✕")
-        self.reload_button.setToolTip("Interromper")
+        self._set_reload_mode("stop", "Interromper")
         self.find_bar.clear_result()
         self._update_nav_buttons()
 
     def _on_load_finished(self, _ok: bool) -> None:
         self._loading = False
-        self.reload_button.setText("↻")
-        self.reload_button.setToolTip("Atualizar (F5)")
+        self._set_reload_mode("reload", "Atualizar (F5)")
         self._update_nav_buttons()
         self._update_security()
         if self.find_bar.isVisible():
             self.find_bar.raise_()
+
+    def _set_reload_mode(self, mode: str, tooltip: str) -> None:
+        self.reload_button.setProperty("mode", mode)
+        self.reload_button.setIcon(icons.icon(mode))
+        self.reload_button.setToolTip(tooltip)
+
+    def _on_address_focus_changed(self, focused: bool) -> None:
+        self.address_field.setProperty("focused", focused)
+        style = self.address_field.style()
+        style.unpolish(self.address_field)
+        style.polish(self.address_field)
 
     def _update_security(self) -> None:
         state = security_state(
@@ -238,11 +315,18 @@ class MainWindow(QMainWindow):
         if state == NEUTRAL:
             self.security_label.hide()
             return
-        text, tooltip, color = _SECURITY_BADGES[state]
-        self.security_label.setText(text)
-        self.security_label.setToolTip(tooltip)
-        self.security_label.setStyleSheet(f"color: {color}; font-weight: 600;")
+        text, tooltip = _SECURITY_BADGES[state]
         self.security_label.setProperty("state", state)
+        if text:
+            self.security_label.setPixmap(QPixmap())
+            self.security_label.setText(text)
+        else:
+            self.security_label.setText("")
+            self.security_label.setPixmap(icons.pixmap("lock", theme.PALETTE["secure"], 16))
+        self.security_label.setToolTip(tooltip)
+        style = self.security_label.style()
+        style.unpolish(self.security_label)
+        style.polish(self.security_label)
         self.security_label.show()
 
     def _update_nav_buttons(self) -> None:
