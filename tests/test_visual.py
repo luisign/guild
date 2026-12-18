@@ -70,7 +70,9 @@ def test_menu_find_opens_the_find_bar(window):
     assert window.find_bar.isVisible()
 
 def test_bar_has_map_and_star_buttons_without_function(window):
-    assert window.map_button.text() == "Mapa"
+    assert window.map_button.text() == ""
+    assert not window.map_button.icon().isNull()
+    assert window.map_button.accessibleName() == "Mapa de navegação"
     assert window.star_button.toolTip()
     window.map_button.click()
     window.star_button.click()
