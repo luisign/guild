@@ -78,9 +78,7 @@ QToolButton:hover {{ background: {hover}; }}
 QToolButton:pressed {{ background: {pressed}; }}
 QToolButton:disabled {{ color: {p['icon_disabled']}; }}
 QToolButton::menu-indicator {{ image: none; width: 0; }}
-QToolButton#MapButton {{
-    padding: 6px 12px; font-weight: 600; border: 1px solid {p['border']}; background: {p['surface']};
-}}
+QToolButton#MapButton {{ border: 1px solid transparent; }}
 QToolButton#MapButton:hover {{ background: {hover}; }}
 QToolButton#MapButton:checked {{ background: {pressed}; border: 1px solid {p['accent']}; }}
 
