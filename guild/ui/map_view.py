@@ -38,6 +38,7 @@ ZOOM_STEP = 1.15
 MIN_ZOOM = 0.25
 MAX_ZOOM = 2.5
 EDGE_HIT_WIDTH = 8.0
+PAN_KEEP_VISIBLE = 80.0
 FAVICON_SIZE = 16.0
 FAVICON_PIXELS = 32
 BADGE_SIZE = 9.0
@@ -492,6 +493,7 @@ class MapView(QGraphicsView):
             else:
                 edge.set_endpoints(start, end)
         self._sync_spinner()
+        self.clamp_pan()
 
     def _apply_node(self, item: NodeItem, node: PageNode) -> None:
         manager = self._manager
@@ -570,11 +572,37 @@ class MapView(QGraphicsView):
         after = self.mapToScene(anchor)
         shift = after - before
         self.translate(shift.x(), shift.y())
+        self.clamp_pan()
+
+    def content_bounds(self) -> QRectF | None:
+        bounds: QRectF | None = None
+        for item in self._nodes.values():
+            rect = item.mapRectToScene(item.card_rect())
+            bounds = rect if bounds is None else bounds.united(rect)
+        return bounds
+
+    def clamp_pan(self) -> None:
+        bounds = self.content_bounds()
+        if bounds is None:
+            return
+        zoom = self.zoom
+        view = self.viewport()
+        reach_x = max(0.0, view.width() / zoom / 2 - PAN_KEEP_VISIBLE / zoom)
+        reach_y = max(0.0, view.height() / zoom / 2 - PAN_KEEP_VISIBLE / zoom)
+        limit = bounds.adjusted(-reach_x, -reach_y, reach_x, reach_y)
+        center = self.mapToScene(view.rect().center())
+        clamped = QPointF(
+            min(max(center.x(), limit.left()), limit.right()),
+            min(max(center.y(), limit.top()), limit.bottom()),
+        )
+        if abs(clamped.x() - center.x()) > 0.5 or abs(clamped.y() - center.y()) > 0.5:
+            self.centerOn(clamped)
 
     def reset_zoom(self) -> None:
         center = self.mapToScene(self.viewport().rect().center())
         self.resetTransform()
         self.centerOn(center)
+        self.clamp_pan()
 
     def wheelEvent(self, event) -> None:
         delta = event.angleDelta().y()
@@ -598,6 +626,7 @@ class MapView(QGraphicsView):
             self._pan_last = current
             self.horizontalScrollBar().setValue(self.horizontalScrollBar().value() - delta.x())
             self.verticalScrollBar().setValue(self.verticalScrollBar().value() - delta.y())
+            self.clamp_pan()
             event.accept()
             return
         super().mouseMoveEvent(event)
