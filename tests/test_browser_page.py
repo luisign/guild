@@ -143,16 +143,32 @@ def _open_links_page(window, tmp_path):
     QTest.qWait(300)
     return url
 
-def test_target_blank_by_click_opens_in_same_page(window, tmp_path):
+def test_target_blank_by_click_opens_a_child_page_in_the_foreground(window, tmp_path):
     _open_links_page(window, tmp_path)
+    origin = window.manager.current_id
     click(window.view, element_center(window.page, "blank"))
     assert wait_until(lambda: window.page.title() == "Pagina B")
+    assert len(window.manager.graph) == 2
+    assert window.manager.current_id != origin
+    assert window.manager.graph.get(window.manager.current_id).parent_id == origin
 
-def test_ctrl_click_is_ignored_for_now(window, tmp_path):
+def test_plain_click_navigates_the_same_page_without_creating_a_node(window, tmp_path):
     _open_links_page(window, tmp_path)
+    origin = window.manager.current_id
+    click(window.view, element_center(window.page, "plain"))
+    assert wait_until(lambda: window.page.title() == "Pagina B")
+    assert len(window.manager.graph) == 1 and window.manager.current_id == origin
+
+def test_ctrl_click_opens_a_child_page_in_the_background(window, tmp_path):
+    _open_links_page(window, tmp_path)
+    origin = window.manager.current_id
     click(window.view, element_center(window.page, "plain"), Qt.KeyboardModifier.ControlModifier)
-    QTest.qWait(1500)
+    assert wait_until(lambda: len(window.manager.graph) == 2)
+    assert window.manager.current_id == origin
     assert window.page.title() == "Links"
+    child = [n for n in window.manager.graph.nodes() if n.id != origin][0]
+    assert child.parent_id == origin and child.unseen
+    assert window.manager.graph.has_unseen
 
 def test_automatic_popup_is_blocked(window, tmp_path):
     make_page(tmp_path, "b.html", "Pagina B")
@@ -162,6 +178,8 @@ def test_automatic_popup_is_blocked(window, tmp_path):
     window.navigate(url)
     assert wait_until(lambda: len(blocked) == 1)
     assert window.page.title() == "Auto"
+    QTest.qWait(300)
+    assert len(window.manager.graph) == 1
 
 def _find_counter(window):
     return window.find_bar.counter.text()
