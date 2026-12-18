@@ -11,6 +11,7 @@ from PySide6.QtWidgets import (
     QLineEdit,
     QMainWindow,
     QMenu,
+    QStackedWidget,
     QToolButton,
     QVBoxLayout,
     QWidget,
@@ -21,6 +22,7 @@ from guild.ui.browser_page import ERROR_CERTIFICATE, ERROR_NETWORK
 from guild.ui import icons, theme
 from guild.ui.find_bar import FindBar
 from guild.ui.glass import GlassFrame
+from guild.ui.map_view import MapView
 from guild.utils.constants import APP_NAME, BLANK_URL
 from guild.utils.security import ERROR, INSECURE, NEUTRAL, SECURE, security_state
 from guild.utils.url_utils import DEFAULT_SEARCH_URL, resolve_input
@@ -92,7 +94,8 @@ class MainWindow(QMainWindow):
         self.map_button = QToolButton()
         self.map_button.setObjectName("MapButton")
         self.map_button.setText("Mapa")
-        self.map_button.setToolTip("Mapa de navegação (em breve)")
+        self.map_button.setToolTip("Mapa de navegação (Ctrl+M)")
+        self.map_button.setCheckable(True)
 
         self.security_label = QLabel()
         self.security_label.setObjectName("SecurityBadge")
@@ -138,7 +141,11 @@ class MainWindow(QMainWindow):
         layout.setContentsMargins(2, 2, 2, 0)
         layout.setSpacing(0)
         layout.addWidget(self.top_bar)
-        layout.addWidget(self.manager.stack, 1)
+        self.map_view = MapView(self.manager)
+        self.content = QStackedWidget()
+        self.content.addWidget(self.manager.stack)
+        self.content.addWidget(self.map_view)
+        layout.addWidget(self.content, 1)
 
         central = QWidget()
         central.setLayout(layout)
@@ -187,6 +194,9 @@ class MainWindow(QMainWindow):
         self.back_button.clicked.connect(lambda: self.view.back())
         self.forward_button.clicked.connect(lambda: self.view.forward())
         self.reload_button.clicked.connect(self._reload_or_stop)
+        self.map_button.clicked.connect(self.toggle_map)
+        self.map_view.node_activated.connect(self._on_map_node_chosen)
+        self.map_view.back_requested.connect(self.close_map)
 
         self.find_bar.find_requested.connect(self._find)
         self.find_bar.closed.connect(self._on_find_closed)
@@ -207,13 +217,14 @@ class MainWindow(QMainWindow):
     def _install_shortcuts(self) -> None:
         bindings = {
             "Ctrl+L": self.focus_address_bar,
-            "F5": lambda: self.view.reload(),
-            "Ctrl+R": lambda: self.view.reload(),
+            "F5": lambda: self._page_command("reload"),
+            "Ctrl+R": lambda: self._page_command("reload"),
             "Ctrl+F": self.open_find_bar,
-            "Alt+Left": lambda: self.view.back(),
-            "Alt+Right": lambda: self.view.forward(),
+            "Alt+Left": lambda: self._page_command("back"),
+            "Alt+Right": lambda: self._page_command("forward"),
             "F11": self.toggle_fullscreen,
             "Ctrl+Q": QApplication.quit,
+            "Ctrl+M": self.toggle_map,
             "Ctrl+T": self.new_page,
             "Ctrl+W": self.close_current_page,
             "Ctrl+Tab": lambda: self.manager.activate_neighbor(1),
@@ -240,7 +251,44 @@ class MainWindow(QMainWindow):
         if self.manager.current_id is not None:
             self.manager.close_page(self.manager.current_id)
 
+    @property
+    def in_map_mode(self) -> bool:
+        return self.content.currentWidget() is self.map_view
+
+    def toggle_map(self) -> None:
+        if self.in_map_mode:
+            self.close_map()
+        else:
+            self.open_map()
+
+    def open_map(self) -> None:
+        if self.in_map_mode:
+            return
+        self.find_bar.close_bar()
+        self.content.setCurrentWidget(self.map_view)
+        self.map_view.open()
+        self.map_button.setChecked(True)
+        self._update_nav_buttons()
+
+    def close_map(self, focus_page: bool = True) -> None:
+        if not self.in_map_mode:
+            return
+        self.content.setCurrentWidget(self.manager.stack)
+        self.map_button.setChecked(False)
+        self._update_nav_buttons()
+        if focus_page:
+            self.view.setFocus()
+
+    def _on_map_node_chosen(self, node_id: int) -> None:
+        self.manager.activate(node_id)
+        self.close_map()
+
+    def _page_command(self, name: str) -> None:
+        if not self.in_map_mode:
+            getattr(self.view, name)()
+
     def focus_address_bar(self) -> None:
+        self.close_map(focus_page=False)
         self.address.setFocus(Qt.FocusReason.ShortcutFocusReason)
         self.address.selectAll()
 
@@ -251,6 +299,8 @@ class MainWindow(QMainWindow):
             self.showFullScreen()
 
     def open_find_bar(self) -> None:
+        if self.in_map_mode:
+            return
         self._place_find_bar()
         self.find_bar.open_bar()
 
@@ -296,9 +346,12 @@ class MainWindow(QMainWindow):
         self._on_title_changed(self.view.title())
         self._update_nav_buttons()
         self._update_security()
-        self.view.setFocus()
+        if not self.in_map_mode:
+            self.view.setFocus()
 
     def _reload_or_stop(self) -> None:
+        if self.in_map_mode:
+            return
         if self._loading:
             self.view.stop()
         else:
@@ -344,6 +397,8 @@ class MainWindow(QMainWindow):
         self.reload_button.setToolTip(tooltip)
 
     def _on_address_focus_changed(self, focused: bool) -> None:
+        if focused:
+            self.close_map(focus_page=False)
         self.address_field.setProperty("focused", focused)
         style = self.address_field.style()
         style.unpolish(self.address_field)
@@ -373,6 +428,8 @@ class MainWindow(QMainWindow):
         self.security_label.show()
 
     def _update_nav_buttons(self) -> None:
+        browsing = not self.in_map_mode
         history = self.view.history()
-        self.back_button.setEnabled(history.canGoBack())
-        self.forward_button.setEnabled(history.canGoForward())
+        self.back_button.setEnabled(browsing and history.canGoBack())
+        self.forward_button.setEnabled(browsing and history.canGoForward())
+        self.reload_button.setEnabled(browsing)
