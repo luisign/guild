@@ -2,9 +2,9 @@ from __future__ import annotations
 
 import math
 
-from PySide6.QtCore import QPointF, QRectF, Qt, Signal
-from PySide6.QtGui import QColor, QFont, QPainter, QPainterPath, QPen, QPolygonF
-from PySide6.QtWidgets import QGraphicsItem, QGraphicsObject, QGraphicsScene, QGraphicsView
+from PySide6.QtCore import QPoint, QPointF, QRectF, Qt, Signal
+from PySide6.QtGui import QColor, QFont, QPainter, QPainterPath, QPainterPathStroker, QPen, QPolygonF
+from PySide6.QtWidgets import QGraphicsItem, QGraphicsObject, QGraphicsScene, QGraphicsView, QMenu
 
 from guild.core import map_layout
 from guild.core.navigation_graph import PageNode
@@ -20,9 +20,18 @@ PADDING = 14.0
 SCENE_EXTENT = 50000.0
 ARROW_LENGTH = 9.0
 ARROW_HALF_WIDTH = 4.5
+CLOSE_SIZE = 18.0
+CLOSE_MARGIN = 8.0
+TEXT_RIGHT_RESERVE = 30.0
+ZOOM_STEP = 1.15
+MIN_ZOOM = 0.25
+MAX_ZOOM = 2.5
+EDGE_HIT_WIDTH = 8.0
 
 class NodeItem(QGraphicsObject):
     clicked = Signal(int)
+    moved = Signal(int, float, float)
+    close_requested = Signal(int)
 
     def __init__(self, node_id: int):
         super().__init__()
@@ -31,7 +40,11 @@ class NodeItem(QGraphicsObject):
         self.domain = ""
         self.active = False
         self.hovered = False
-        self._press_pos: QPointF | None = None
+        self.close_hovered = False
+        self.dragging = False
+        self._press_screen: QPoint | None = None
+        self._press_offset = QPointF()
+        self._press_on_close = False
         self._effects = theme.effects_enabled()
         self.setAcceptHoverEvents(True)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -56,6 +69,13 @@ class NodeItem(QGraphicsObject):
 
     def boundingRect(self) -> QRectF:
         return self.card_rect().adjusted(-SHADOW_PAD, -SHADOW_PAD, SHADOW_PAD, SHADOW_PAD + 3)
+
+    def close_rect(self) -> QRectF:
+        rect = self.card_rect()
+        return QRectF(rect.right() - CLOSE_MARGIN - CLOSE_SIZE, rect.top() + CLOSE_MARGIN, CLOSE_SIZE, CLOSE_SIZE)
+
+    def close_visible(self) -> bool:
+        return self.hovered and not self.dragging
 
     def shape(self) -> QPainterPath:
         path = QPainterPath()
@@ -82,6 +102,8 @@ class NodeItem(QGraphicsObject):
 
         self._paint_icon(painter, rect)
         self._paint_text(painter, rect)
+        if self.close_visible():
+            self._paint_close(painter)
 
     def _paint_shadow(self, painter: QPainter, rect: QRectF) -> None:
         red, green, blue = theme.SHADOW_RGB
@@ -109,7 +131,7 @@ class NodeItem(QGraphicsObject):
     def _paint_text(self, painter: QPainter, rect: QRectF) -> None:
         palette = theme.PALETTE
         left = rect.left() + PADDING + ICON_SIZE + 10
-        width = rect.right() - PADDING - left
+        width = rect.right() - TEXT_RIGHT_RESERVE - left
         title_font = QFont(painter.font())
         title_font.setPixelSize(13)
         title_font.setWeight(QFont.Weight.DemiBold)
@@ -137,27 +159,78 @@ class NodeItem(QGraphicsObject):
                 domain,
             )
 
+    def _paint_close(self, painter: QPainter) -> None:
+        palette = theme.PALETTE
+        box = self.close_rect()
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(QColor(palette["border"]) if self.close_hovered else QColor(palette["background"]))
+        painter.drawEllipse(box)
+        pen = QPen(QColor(palette["text"] if self.close_hovered else palette["text_secondary"]), 1.5)
+        pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+        painter.setPen(pen)
+        inset = 6.0
+        left, right = box.left() + inset, box.right() - inset
+        top, bottom = box.top() + inset, box.bottom() - inset
+        painter.drawLine(QPointF(left, top), QPointF(right, bottom))
+        painter.drawLine(QPointF(right, top), QPointF(left, bottom))
+
     def hoverEnterEvent(self, event) -> None:
         self.hovered = True
+        self.close_hovered = self.close_rect().contains(event.pos())
         self.update()
+
+    def hoverMoveEvent(self, event) -> None:
+        inside = self.close_rect().contains(event.pos())
+        if inside != self.close_hovered:
+            self.close_hovered = inside
+            self.update()
 
     def hoverLeaveEvent(self, event) -> None:
         self.hovered = False
+        self.close_hovered = False
         self.update()
 
     def mousePressEvent(self, event) -> None:
-        if event.button() == Qt.MouseButton.LeftButton:
-            self._press_pos = event.scenePos()
-            event.accept()
-        else:
+        if event.button() != Qt.MouseButton.LeftButton:
             event.ignore()
+            return
+        event.accept()
+        self._press_screen = event.screenPos()
+        self._press_offset = self.pos() - event.scenePos()
+        self._press_on_close = self.close_visible() and self.close_rect().contains(event.pos())
+        self.dragging = False
+
+    def mouseMoveEvent(self, event) -> None:
+        if self._press_screen is None or self._press_on_close:
+            return
+        if not self.dragging:
+            if (event.screenPos() - self._press_screen).manhattanLength() <= CLICK_THRESHOLD:
+                return
+            self.dragging = True
+            self.setCursor(Qt.CursorShape.ClosedHandCursor)
+            self.update()
+        target = event.scenePos() + self._press_offset
+        self.setPos(target)
+        self.moved.emit(self.node_id, target.x(), target.y())
 
     def mouseReleaseEvent(self, event) -> None:
-        if event.button() != Qt.MouseButton.LeftButton or self._press_pos is None:
+        if event.button() != Qt.MouseButton.LeftButton or self._press_screen is None:
             return
-        moved = (event.scenePos() - self._press_pos).manhattanLength()
-        self._press_pos = None
-        if moved <= CLICK_THRESHOLD:
+        press = self._press_screen
+        on_close = self._press_on_close
+        was_dragging = self.dragging
+        self._press_screen = None
+        self._press_on_close = False
+        self.dragging = False
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.update()
+        if was_dragging:
+            return
+        if on_close:
+            if self.close_rect().contains(event.pos()):
+                self.close_requested.emit(self.node_id)
+            return
+        if (event.screenPos() - press).manhattanLength() <= CLICK_THRESHOLD:
             self.clicked.emit(self.node_id)
 
 class EdgeItem(QGraphicsItem):
@@ -165,11 +238,22 @@ class EdgeItem(QGraphicsItem):
         super().__init__()
         self.setZValue(0)
         self.setAcceptedMouseButtons(Qt.MouseButton.NoButton)
+        self.start = start
+        self.end = end
         self._curve = QPainterPath()
         self._arrow = QPolygonF()
-        self._build(start, end)
+        self._build()
 
-    def _build(self, start: QPointF, end: QPointF) -> None:
+    def set_endpoints(self, start: QPointF, end: QPointF) -> None:
+        if start == self.start and end == self.end:
+            return
+        self.prepareGeometryChange()
+        self.start, self.end = start, end
+        self._build()
+        self.update()
+
+    def _build(self) -> None:
+        start, end = self.start, self.end
         reach = max(abs(end.x() - start.x()) * 0.5, 40.0)
         first = QPointF(start.x() + reach, start.y())
         second = QPointF(end.x() - reach, end.y())
@@ -186,6 +270,11 @@ class EdgeItem(QGraphicsItem):
     def boundingRect(self) -> QRectF:
         return self._curve.boundingRect().united(self._arrow.boundingRect()).adjusted(-4, -4, 4, 4)
 
+    def shape(self) -> QPainterPath:
+        stroker = QPainterPathStroker()
+        stroker.setWidth(EDGE_HIT_WIDTH)
+        return stroker.createStroke(self._curve)
+
     def paint(self, painter: QPainter, option, widget=None) -> None:
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         color = QColor(theme.PALETTE["map_line"])
@@ -201,13 +290,15 @@ class EdgeItem(QGraphicsItem):
 class MapView(QGraphicsView):
     node_activated = Signal(int)
     back_requested = Signal()
+    new_page_requested = Signal(QPointF)
 
     def __init__(self, manager, parent=None):
         super().__init__(parent)
         self.setObjectName("MapView")
         self._manager = manager
         self._nodes: dict[int, NodeItem] = {}
-        self._edges: list[EdgeItem] = []
+        self._edges: dict[int, EdgeItem] = {}
+        self._pan_last: QPoint | None = None
 
         scene = QGraphicsScene(self)
         scene.setSceneRect(-SCENE_EXTENT, -SCENE_EXTENT, 2 * SCENE_EXTENT, 2 * SCENE_EXTENT)
@@ -224,6 +315,10 @@ class MapView(QGraphicsView):
         manager.node_changed.connect(self._on_graph_changed)
         manager.active_changed.connect(self._on_graph_changed)
 
+    @property
+    def zoom(self) -> float:
+        return self.transform().m11()
+
     def node_items(self) -> dict[int, NodeItem]:
         return dict(self._nodes)
 
@@ -232,6 +327,10 @@ class MapView(QGraphicsView):
 
     def item_for(self, node_id: int) -> NodeItem | None:
         return self._nodes.get(node_id)
+
+    def close_button_pos(self, node_id: int) -> QPoint:
+        item = self._nodes[node_id]
+        return self.mapFromScene(item.mapToScene(item.close_rect().center()))
 
     def open(self) -> None:
         self.resetTransform()
@@ -253,30 +352,141 @@ class MapView(QGraphicsView):
             if item is None:
                 item = NodeItem(node.id)
                 item.clicked.connect(self.node_activated)
+                item.moved.connect(self._on_item_moved)
+                item.close_requested.connect(self._manager.close_page)
                 scene.addItem(item)
                 self._nodes[node.id] = item
             item.apply(node, node.id == graph.active_id)
 
-        for edge in self._edges:
-            scene.removeItem(edge)
-        self._edges = []
-        for node in nodes.values():
-            if node.parent_id is None:
-                continue
-            parent_item, child_item = self._nodes[node.parent_id], self._nodes[node.id]
-            start = QPointF(parent_item.x() + CARD_W / 2, parent_item.y())
-            end = QPointF(child_item.x() - CARD_W / 2, child_item.y())
-            edge = EdgeItem(start, end)
-            scene.addItem(edge)
-            self._edges.append(edge)
+        children = {node.id: node for node in nodes.values() if node.parent_id is not None}
+        for child_id in [i for i in self._edges if i not in children]:
+            scene.removeItem(self._edges.pop(child_id))
+        for child_id, node in children.items():
+            start, end = self._edge_points(node.parent_id, child_id)
+            edge = self._edges.get(child_id)
+            if edge is None:
+                edge = EdgeItem(start, end)
+                scene.addItem(edge)
+                self._edges[child_id] = edge
+            else:
+                edge.set_endpoints(start, end)
+
+    def _edge_points(self, parent_id: int, child_id: int) -> tuple[QPointF, QPointF]:
+        parent, child = self._nodes[parent_id], self._nodes[child_id]
+        return (
+            QPointF(parent.x() + CARD_W / 2, parent.y()),
+            QPointF(child.x() - CARD_W / 2, child.y()),
+        )
 
     def _on_graph_changed(self, *_args) -> None:
         if self.isVisible():
             self.refresh()
 
-    def keyPressEvent(self, event) -> None:
-        if event.key() == Qt.Key.Key_Escape:
-            self.back_requested.emit()
+    def _on_item_moved(self, node_id: int, x: float, y: float) -> None:
+        graph = self._manager.graph
+        graph.move(node_id, x, y)
+        for child_id, edge in self._edges.items():
+            parent_id = graph.get(child_id).parent_id
+            if node_id in (child_id, parent_id):
+                edge.set_endpoints(*self._edge_points(parent_id, child_id))
+
+    def node_at(self, pos: QPoint) -> NodeItem | None:
+        for item in self.items(pos):
+            if isinstance(item, NodeItem):
+                return item
+        return None
+
+    def zoom_by(self, steps: float, anchor: QPoint | None = None) -> None:
+        current = self.zoom
+        target = min(MAX_ZOOM, max(MIN_ZOOM, current * ZOOM_STEP**steps))
+        factor = target / current
+        if abs(factor - 1.0) < 1e-9:
+            return
+        if anchor is None:
+            anchor = self.viewport().rect().center()
+        self.setTransformationAnchor(QGraphicsView.ViewportAnchor.NoAnchor)
+        before = self.mapToScene(anchor)
+        self.scale(factor, factor)
+        after = self.mapToScene(anchor)
+        shift = after - before
+        self.translate(shift.x(), shift.y())
+
+    def reset_zoom(self) -> None:
+        center = self.mapToScene(self.viewport().rect().center())
+        self.resetTransform()
+        self.centerOn(center)
+
+    def wheelEvent(self, event) -> None:
+        delta = event.angleDelta().y()
+        if delta == 0:
+            event.ignore()
+            return
+        self.zoom_by(delta / 120.0, event.position().toPoint())
+        event.accept()
+
+    def mousePressEvent(self, event) -> None:
+        super().mousePressEvent(event)
+        if event.button() == Qt.MouseButton.LeftButton and self.node_at(event.position().toPoint()) is None:
+            self._pan_last = event.position().toPoint()
+            self.viewport().setCursor(Qt.CursorShape.ClosedHandCursor)
+            event.accept()
+
+    def mouseMoveEvent(self, event) -> None:
+        if self._pan_last is not None:
+            current = event.position().toPoint()
+            delta = current - self._pan_last
+            self._pan_last = current
+            self.horizontalScrollBar().setValue(self.horizontalScrollBar().value() - delta.x())
+            self.verticalScrollBar().setValue(self.verticalScrollBar().value() - delta.y())
             event.accept()
             return
-        super().keyPressEvent(event)
+        super().mouseMoveEvent(event)
+
+    def mouseReleaseEvent(self, event) -> None:
+        if self._pan_last is not None and event.button() == Qt.MouseButton.LeftButton:
+            self._pan_last = None
+            self.viewport().unsetCursor()
+        super().mouseReleaseEvent(event)
+
+    def mouseDoubleClickEvent(self, event) -> None:
+        pos = event.position().toPoint()
+        if event.button() == Qt.MouseButton.LeftButton and self.node_at(pos) is None:
+            self.new_page_requested.emit(self.mapToScene(pos))
+            event.accept()
+            return
+        super().mouseDoubleClickEvent(event)
+
+    def build_node_menu(self, node_id: int) -> QMenu:
+        menu = QMenu(self)
+        menu.addAction("Abrir", lambda: self.node_activated.emit(node_id))
+        menu.addAction("Fechar", lambda: self._manager.close_page(node_id))
+        return menu
+
+    def build_background_menu(self, scene_pos: QPointF) -> QMenu:
+        menu = QMenu(self)
+        menu.addAction("Nova página", lambda: self.new_page_requested.emit(scene_pos))
+        return menu
+
+    def contextMenuEvent(self, event) -> None:
+        item = self.node_at(event.pos())
+        if item is not None:
+            menu = self.build_node_menu(item.node_id)
+        else:
+            menu = self.build_background_menu(self.mapToScene(event.pos()))
+        menu.exec(event.globalPos())
+        event.accept()
+
+    def keyPressEvent(self, event) -> None:
+        key = event.key()
+        if key == Qt.Key.Key_Escape:
+            self.back_requested.emit()
+        elif key in (Qt.Key.Key_Plus, Qt.Key.Key_Equal):
+            self.zoom_by(1)
+        elif key == Qt.Key.Key_Minus:
+            self.zoom_by(-1)
+        elif key == Qt.Key.Key_0:
+            self.reset_zoom()
+        else:
+            super().keyPressEvent(event)
+            return
+        event.accept()
