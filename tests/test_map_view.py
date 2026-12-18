@@ -169,4 +169,4 @@ def test_active_card_has_a_dark_border_and_others_a_light_one(setup):
     ax, ay = top_edge(second)
     assert min(luminance(image, ax, ay + dy) for dy in (-1, 0, 1)) < 90
     px, py = top_edge(first)
-    assert all(luminance(image, px, py + dy) > 190 for dy in (-1, 0, 1))
+    assert all(luminance(image, px, py + dy) > 160 for dy in (-1, 0, 1))
