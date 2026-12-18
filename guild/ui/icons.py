@@ -20,6 +20,12 @@ _PATHS = {
     "up": '<path d="M6 14.5l6-6 6 6"/>',
     "down": '<path d="M6 9.5l6 6 6-6"/>',
     "close": '<path d="M7 7l10 10"/><path d="M17 7L7 17"/>',
+    "map": (
+        '<rect x="2.5" y="9" width="6" height="6" rx="1.6"/>'
+        '<rect x="15.5" y="3" width="6" height="6" rx="1.6"/>'
+        '<rect x="15.5" y="15" width="6" height="6" rx="1.6"/>'
+        '<path d="M8.5 12h3.5V6h3.5"/><path d="M12 12v6h3.5"/>'
+    ),
     "lock": '<rect x="5.5" y="10.5" width="13" height="9" rx="2.2"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/>',
 }
 
