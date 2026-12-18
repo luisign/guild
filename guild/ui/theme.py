@@ -81,6 +81,9 @@ QToolButton#MapButton {{
     padding: 6px 12px; font-weight: 600; border: 1px solid {p['border']}; background: {p['surface']};
 }}
 QToolButton#MapButton:hover {{ background: {hover}; }}
+QToolButton#MapButton:checked {{ background: {pressed}; border: 1px solid {p['accent']}; }}
+
+QGraphicsView#MapView {{ border: none; background: {window_bg}; }}
 
 QFrame#AddressField {{
     background: {p['surface']}; border: 1px solid {p['border']}; border-radius: 10px;
