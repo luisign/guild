@@ -3,7 +3,6 @@ from __future__ import annotations
 from PySide6.QtCore import QEvent, QSize, Qt, QTimer, QUrl, Signal
 from PySide6.QtGui import QColor, QKeySequence, QPalette, QPixmap, QShortcut
 from PySide6.QtWebEngineCore import QWebEnginePage, QWebEngineProfile
-from PySide6.QtWebEngineWidgets import QWebEngineView
 from PySide6.QtWidgets import (
     QApplication,
     QFrame,
@@ -17,7 +16,8 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from guild.ui.browser_page import ERROR_CERTIFICATE, ERROR_NETWORK, BrowserPage
+from guild.core.page_manager import PageManager
+from guild.ui.browser_page import ERROR_CERTIFICATE, ERROR_NETWORK
 from guild.ui import icons, theme
 from guild.ui.find_bar import FindBar
 from guild.ui.glass import GlassFrame
@@ -32,7 +32,6 @@ _SECURITY_BADGES = {
 }
 
 class AddressBar(QLineEdit):
-
     restore_requested = Signal()
     focus_changed = Signal(bool)
 
@@ -51,7 +50,6 @@ class AddressBar(QLineEdit):
             return
         super().keyPressEvent(event)
 
-
 class MainWindow(QMainWindow):
     def __init__(
         self,
@@ -59,7 +57,6 @@ class MainWindow(QMainWindow):
         search_template: str = DEFAULT_SEARCH_URL,
         profile: QWebEngineProfile | None = None,
     ):
-
         super().__init__()
         self._search_template = search_template
         self._loading = False
@@ -67,17 +64,22 @@ class MainWindow(QMainWindow):
         self.setWindowTitle(APP_NAME)
         self.resize(1200, 800)
 
-        self.view = QWebEngineView(self)
-        self.page = BrowserPage(profile, self.view)
-        self.view.setPage(self.page)
+        self.manager = PageManager(profile, self)
         self._build_ui()
         self._connect_signals()
         self._install_shortcuts()
-        self._update_nav_buttons()
 
-        self.view.load(QUrl(start_url))
+        self.manager.open_page(start_url)
         if start_url == BLANK_URL:
             QTimer.singleShot(0, self.focus_address_bar)
+
+    @property
+    def view(self):
+        return self.manager.current_view
+
+    @property
+    def page(self):
+        return self.manager.current_page
 
     def _build_ui(self) -> None:
         self.setStyleSheet(theme.stylesheet())
@@ -136,14 +138,14 @@ class MainWindow(QMainWindow):
         layout.setContentsMargins(2, 2, 2, 0)
         layout.setSpacing(0)
         layout.addWidget(self.top_bar)
-        layout.addWidget(self.view, 1)
+        layout.addWidget(self.manager.stack, 1)
 
         central = QWidget()
         central.setLayout(layout)
         self.setCentralWidget(central)
 
         self.find_bar = FindBar(central)
-        self.view.installEventFilter(self)
+        self.manager.stack.installEventFilter(self)
 
     def _build_menu(self) -> QMenu:
         menu = QMenu(self)
@@ -182,33 +184,46 @@ class MainWindow(QMainWindow):
         self.address.restore_requested.connect(self._restore_address_text)
         self.address.focus_changed.connect(self._on_address_focus_changed)
 
-        self.back_button.clicked.connect(self.view.back)
-        self.forward_button.clicked.connect(self.view.forward)
+        self.back_button.clicked.connect(lambda: self.view.back())
+        self.forward_button.clicked.connect(lambda: self.view.forward())
         self.reload_button.clicked.connect(self._reload_or_stop)
 
         self.find_bar.find_requested.connect(self._find)
         self.find_bar.closed.connect(self._on_find_closed)
-        self.page.findTextFinished.connect(self._on_find_finished)
-        self.page.error_changed.connect(self._update_security)
 
-        self.view.urlChanged.connect(self._on_url_changed)
-        self.view.titleChanged.connect(self._on_title_changed)
-        self.view.loadStarted.connect(self._on_load_started)
-        self.view.loadFinished.connect(self._on_load_finished)
+        manager = self.manager
+        manager.active_changed.connect(self._on_active_changed)
+        manager.url_changed.connect(lambda i, url: self._if_active(i, self._on_url_changed, url))
+        manager.title_changed.connect(lambda i, title: self._if_active(i, self._on_title_changed, title))
+        manager.load_started.connect(lambda i: self._if_active(i, self._on_load_started))
+        manager.load_finished.connect(lambda i, ok: self._if_active(i, self._on_load_finished, ok))
+        manager.error_changed.connect(lambda i: self._if_active(i, self._update_security))
+        manager.find_finished.connect(lambda i, result: self._if_active(i, self._on_find_finished, result))
+
+    def _if_active(self, node_id: int, handler, *args) -> None:
+        if node_id == self.manager.current_id:
+            handler(*args)
 
     def _install_shortcuts(self) -> None:
         bindings = {
             "Ctrl+L": self.focus_address_bar,
-            "F5": self.view.reload,
-            "Ctrl+R": self.view.reload,
+            "F5": lambda: self.view.reload(),
+            "Ctrl+R": lambda: self.view.reload(),
             "Ctrl+F": self.open_find_bar,
-            "Alt+Left": self.view.back,
-            "Alt+Right": self.view.forward,
+            "Alt+Left": lambda: self.view.back(),
+            "Alt+Right": lambda: self.view.forward(),
             "F11": self.toggle_fullscreen,
             "Ctrl+Q": QApplication.quit,
+            "Ctrl+T": self.new_page,
+            "Ctrl+W": self.close_current_page,
+            "Ctrl+Tab": lambda: self.manager.activate_neighbor(1),
+            "Ctrl+Shift+Tab": lambda: self.manager.activate_neighbor(-1),
         }
+        self.shortcuts = {}
         for sequence, slot in bindings.items():
-            QShortcut(QKeySequence(sequence), self, activated=slot)
+            shortcut = QShortcut(QKeySequence(sequence), self, activated=slot)
+            shortcut.setAutoRepeat(False)
+            self.shortcuts[sequence] = shortcut
 
     def navigate(self, text: str) -> None:
         url = resolve_input(text, self._search_template)
@@ -216,6 +231,14 @@ class MainWindow(QMainWindow):
             return
         self.view.load(QUrl(url))
         self.view.setFocus()
+
+    def new_page(self) -> None:
+        self.manager.open_page(BLANK_URL)
+        self.focus_address_bar()
+
+    def close_current_page(self) -> None:
+        if self.manager.current_id is not None:
+            self.manager.close_page(self.manager.current_id)
 
     def focus_address_bar(self) -> None:
         self.address.setFocus(Qt.FocusReason.ShortcutFocusReason)
@@ -246,16 +269,34 @@ class MainWindow(QMainWindow):
 
     def _place_find_bar(self) -> None:
         self.find_bar.adjustSize()
-        geometry = self.view.geometry()
+        geometry = self.manager.stack.geometry()
         x = max(geometry.left(), geometry.right() - self.find_bar.width() - 16)
         self.find_bar.move(x, geometry.top() + 12)
         self.find_bar.raise_()
 
     def eventFilter(self, watched, event):
-        if watched is self.view and event.type() in (QEvent.Type.Resize, QEvent.Type.Move):
+        if watched is self.manager.stack and event.type() in (QEvent.Type.Resize, QEvent.Type.Move):
             if self.find_bar.isVisible():
                 self._place_find_bar()
         return super().eventFilter(watched, event)
+
+    def _on_active_changed(self, node_id: int, previous_id) -> None:
+        if self.find_bar.isVisible():
+            if previous_id is not None and previous_id in self.manager.graph:
+                self.manager.page_of(previous_id).findText("")
+            self.find_bar.close_bar()
+        self._loading = self.manager.is_loading(node_id)
+        if self._loading:
+            self._set_reload_mode("stop", "Interromper")
+        else:
+            self._set_reload_mode("reload", "Atualizar (F5)")
+        self.find_bar.clear_result()
+        self.address.setText(self._current_address_text())
+        self.address.setCursorPosition(0)
+        self._on_title_changed(self.view.title())
+        self._update_nav_buttons()
+        self._update_security()
+        self.view.setFocus()
 
     def _reload_or_stop(self) -> None:
         if self._loading:
