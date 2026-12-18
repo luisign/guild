@@ -429,3 +429,100 @@ def test_new_child_after_dragging_the_parent_uses_the_new_position(window):
     window.close_map()
     child = window.manager.open_page("about:blank", parent_id=root, load=False)
     assert pos_of(window.manager, child) == (moved[0] + map_layout.H, moved[1])
+
+def visible_strip(view):
+    bounds = view.content_bounds()
+    area = view.mapFromScene(bounds).boundingRect()
+    shown = area.intersected(vp(view).rect())
+    return shown.width(), shown.height()
+
+def assert_cards_in_view(view):
+    bounds = view.content_bounds()
+    area = view.mapFromScene(bounds).boundingRect()
+    width, height = visible_strip(view)
+    assert width >= min(79, area.width() - 1)
+    assert height >= min(79, area.height() - 1)
+
+def empty_point(view):
+    rect = vp(view).rect()
+    for y in range(rect.top() + 3, rect.bottom() - 2, 4):
+        for x in range(rect.left() + 3, rect.right() - 2, 4):
+            point = QPoint(x, y)
+            if view.node_at(point) is None:
+                return point
+    raise AssertionError("não há ponto vazio para começar o deslocamento")
+
+def pan_hard(view, dx, dy, times=15):
+    for _ in range(times):
+        start = empty_point(view)
+        drag(view, start, start + QPoint(dx, dy), steps=2)
+
+@pytest.mark.parametrize("dx,dy", [(-700, 0), (700, 0), (0, -450), (0, 450), (-700, -450), (700, 450)])
+def test_panning_cannot_lose_the_cards(setup, dx, dy):
+    manager, view = setup
+    pan_hard(view, dx, dy)
+    width, height = visible_strip(view)
+    assert width >= 79 and height >= 79
+
+def test_panning_limit_also_holds_when_zoomed_in_and_out(setup):
+    manager, view = setup
+    for steps in (4, -4):
+        view.resetTransform()
+        view.zoom_by(steps)
+        pan_hard(view, -700, -450)
+        pan_hard(view, 700, 450, times=40)
+        assert_cards_in_view(view)
+
+def test_zooming_in_after_panning_away_does_not_lose_the_cards(setup):
+    manager, view = setup
+    pan_hard(view, -700, 0)
+    view.zoom_by(5, QPoint(50, 50))
+    width, height = visible_strip(view)
+    assert width >= 79 and height >= 79
+
+def test_panning_back_after_hitting_the_limit_works(setup):
+    manager, view = setup
+    pan_hard(view, -700, 0)
+    child = ids(manager)[1]
+    far = card_point(view, child)
+    pan_hard(view, 700, 0, times=2)
+    assert card_point(view, child).x() > far.x()
+
+def test_closing_cards_pulls_the_view_back_to_the_remaining_ones(setup):
+    manager, view = setup
+    root, child = ids(manager)
+    pan_hard(view, -700, 0)
+    manager.close_page(child)
+    width, height = visible_strip(view)
+    assert width >= 79 and height >= 79
+
+def test_panning_limit_works_with_a_tiny_window(setup):
+    manager, view = setup
+    view.resize(150, 120)
+    QTest.qWait(50)
+    pan_hard(view, -100, -80, times=10)
+    width, height = visible_strip(view)
+    assert width > 0 and height > 0
+
+def test_normal_panning_inside_the_limit_is_not_restricted(setup):
+    manager, view = setup
+    child = ids(manager)[1]
+    before = card_point(view, child)
+    start = empty_spot(view)
+    drag(view, start, start + QPoint(-60, -40))
+    assert card_point(view, child) - before == QPoint(-60, -40)
+
+def test_resetting_the_zoom_after_zooming_out_and_panning_keeps_cards_in_view(setup):
+    manager, view = setup
+    view.zoom_by(-100)
+    pan_hard(view, -700, -450, times=25)
+    QTest.keyClick(view, Qt.Key.Key_0)
+    assert view.zoom == pytest.approx(1.0)
+    width, height = visible_strip(view)
+    assert width >= 79 and height >= 79
+
+def test_panning_does_not_move_any_card_in_the_graph(setup):
+    manager, view = setup
+    snapshot = [(n.id, n.x, n.y) for n in manager.graph.nodes()]
+    pan_hard(view, -700, 300)
+    assert [(n.id, n.x, n.y) for n in manager.graph.nodes()] == snapshot
