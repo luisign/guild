@@ -4,12 +4,12 @@ pytest.importorskip("PySide6.QtWebEngineWidgets")
 
 import math
 
-from PySide6.QtCore import QPoint, QPointF, Qt
-from PySide6.QtGui import QColor, QIcon, QImage, QPixmap
+from PySide6.QtCore import QPoint, QPointF, QSize, Qt
+from PySide6.QtGui import QColor, QIcon, QImage, QPainter, QPixmap
 from PySide6.QtTest import QSignalSpy, QTest
 
 from guild.core.page_manager import PageManager
-from guild.ui import theme
+from guild.ui import icons, theme
 from guild.ui.map_button import BASE_TOOLTIP, MapButton
 from guild.ui.main_window import MainWindow
 from guild.ui.map_view import MapView
@@ -354,3 +354,31 @@ def test_effects_cards_keep_the_soft_border(setup):
     manager, view = setup
     item = view.item_for(ids(manager)[0])
     assert darkest_near_top(view, item) > 215
+
+def test_unseen_dot_does_not_cover_the_map_icon(app):
+    button = MapButton()
+    button.setObjectName("MapButton")
+    button.setStyleSheet(theme.stylesheet())
+    button.setIcon(icons.icon("map", 20))
+    button.setIconSize(QSize(20, 20))
+    button.show()
+    QTest.qWait(80)
+    image = QImage(button.size(), QImage.Format.Format_ARGB32)
+    image.fill(Qt.GlobalColor.white)
+    painter = QPainter(image)
+    button.render(painter, QPoint(0, 0))
+    painter.end()
+    zone = button.dot_rect().adjusted(-1, -1, 1, 1).toAlignedRect()
+    covered = [
+        (x, y)
+        for x in range(zone.left(), zone.right() + 1)
+        for y in range(zone.top(), zone.bottom() + 1)
+        if image.pixelColor(x, y).red() < 150
+    ]
+    assert covered == []
+    button.close()
+
+def test_map_icon_is_drawn_and_has_a_disabled_variant(app):
+    normal = icons.icon("map", 20).pixmap(20, QIcon.Mode.Normal, QIcon.State.Off).toImage()
+    disabled = icons.icon("map", 20).pixmap(20, QIcon.Mode.Disabled, QIcon.State.Off).toImage()
+    assert normal != disabled
