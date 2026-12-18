@@ -1,0 +1,187 @@
+from __future__ import annotations
+
+from dataclasses import dataclass
+from functools import partial
+
+from PySide6.QtCore import QObject, QTimer, QUrl, Signal
+from PySide6.QtWebEngineCore import QWebEngineProfile
+from PySide6.QtWebEngineWidgets import QWebEngineView
+from PySide6.QtWidgets import QStackedWidget
+
+from guild.core.navigation_graph import NavigationGraph
+from guild.ui.browser_page import BrowserPage
+from guild.utils.constants import BLANK_URL
+
+@dataclass
+class _Entry:
+    page: BrowserPage
+    view: QWebEngineView
+    loading: bool = False
+
+class PageManager(QObject):
+    active_changed = Signal(int, object)
+    page_opened = Signal(int)
+    page_closed = Signal(int)
+    node_changed = Signal(int)
+    unseen_changed = Signal()
+
+    url_changed = Signal(int, QUrl)
+    title_changed = Signal(int, str)
+    load_started = Signal(int)
+    load_finished = Signal(int, bool)
+    error_changed = Signal(int)
+    find_finished = Signal(int, object)
+    popup_blocked = Signal(QUrl)
+
+    def __init__(self, profile: QWebEngineProfile | None = None, parent: QObject | None = None):
+        super().__init__(parent)
+        self._profile = profile
+        self.graph = NavigationGraph()
+        self.stack = QStackedWidget()
+        self._entries: dict[int, _Entry] = {}
+
+    @property
+    def current_id(self) -> int | None:
+        return self.graph.active_id
+
+    @property
+    def current_view(self) -> QWebEngineView | None:
+        return None if self.current_id is None else self._entries[self.current_id].view
+
+    @property
+    def current_page(self) -> BrowserPage | None:
+        return None if self.current_id is None else self._entries[self.current_id].page
+
+    def view_of(self, node_id: int) -> QWebEngineView:
+        return self._entries[node_id].view
+
+    def page_of(self, node_id: int) -> BrowserPage:
+        return self._entries[node_id].page
+
+    def is_loading(self, node_id: int) -> bool:
+        return self._entries[node_id].loading
+
+    def open_page(
+        self,
+        url: str = BLANK_URL,
+        parent_id: int | None = None,
+        activate: bool = True,
+        load: bool = True,
+    ) -> int:
+        previous = self.graph.active_id
+        node = self.graph.create(parent_id=parent_id, url=url, activate=activate)
+        entry = self._make_entry(node.id)
+        if load:
+            entry.view.load(QUrl(url))
+        self.page_opened.emit(node.id)
+        if self.graph.active_id == node.id:
+            self._show_active(previous)
+        else:
+            self.unseen_changed.emit()
+        return node.id
+
+    def activate(self, node_id: int) -> None:
+        had_unseen = self.graph.has_unseen
+        previous = self.graph.active_id
+        self.graph.activate(node_id)
+        self._show_active(previous)
+        if had_unseen != self.graph.has_unseen:
+            self.unseen_changed.emit()
+
+    def activate_neighbor(self, step: int) -> None:
+        target = self.graph.neighbor_by_creation(step)
+        if target is not None and target != self.graph.active_id:
+            self.activate(target)
+
+    def close_page(self, node_id: int) -> None:
+        if node_id not in self._entries:
+            return
+        previous = self.graph.active_id
+        entry = self._entries.pop(node_id)
+        result = self.graph.close(node_id)
+
+        if result.new_page is not None:
+            new_entry = self._make_entry(result.new_page.id)
+            new_entry.view.load(QUrl(BLANK_URL))
+
+        self.stack.removeWidget(entry.view)
+        entry.view.deleteLater()
+        self.page_closed.emit(node_id)
+        if result.new_page is not None:
+            self.page_opened.emit(result.new_page.id)
+
+        if previous == node_id:
+            self._show_active(None)
+        self.unseen_changed.emit()
+
+    def _show_active(self, previous: int | None) -> None:
+        active = self.graph.active_id
+        if active is None or active == previous:
+            return
+        self.stack.setCurrentWidget(self._entries[active].view)
+        self.active_changed.emit(active, previous)
+
+    def _make_entry(self, node_id: int) -> _Entry:
+        view = QWebEngineView()
+        page = BrowserPage(self._profile, view)
+        view.setPage(page)
+        entry = _Entry(page, view)
+        self._entries[node_id] = entry
+        self.stack.addWidget(view)
+
+        view.urlChanged.connect(partial(self._on_url_changed, node_id))
+        view.titleChanged.connect(partial(self._on_title_changed, node_id))
+        view.loadStarted.connect(partial(self._on_load_started, node_id))
+        view.loadFinished.connect(partial(self._on_load_finished, node_id))
+        page.error_changed.connect(partial(self._on_error_changed, node_id))
+        page.findTextFinished.connect(partial(self._on_find_finished, node_id))
+        page.new_window_blocked.connect(self.popup_blocked)
+        page.child_requested.connect(partial(self._on_child_requested, node_id))
+        page.windowCloseRequested.connect(
+            lambda i=node_id: QTimer.singleShot(0, self, partial(self.close_page, i))
+        )
+        return entry
+
+    def _on_child_requested(self, parent_id: int, request, background: bool) -> None:
+        if parent_id not in self._entries:
+            return
+        child_id = self.open_page(
+            url=request.requestedUrl().toString(),
+            parent_id=parent_id,
+            activate=not background,
+            load=False,
+        )
+        request.openIn(self._entries[child_id].page)
+
+    def _on_url_changed(self, node_id: int, url: QUrl) -> None:
+        if node_id not in self._entries:
+            return
+        self.graph.update(node_id, url=url.toString())
+        self.url_changed.emit(node_id, url)
+        self.node_changed.emit(node_id)
+
+    def _on_title_changed(self, node_id: int, title: str) -> None:
+        if node_id not in self._entries:
+            return
+        node = self.graph.get(node_id)
+        self.graph.update(node_id, title="" if title in (node.url, BLANK_URL) else title)
+        self.title_changed.emit(node_id, title)
+        self.node_changed.emit(node_id)
+
+    def _on_load_started(self, node_id: int) -> None:
+        if node_id in self._entries:
+            self._entries[node_id].loading = True
+            self.load_started.emit(node_id)
+
+    def _on_load_finished(self, node_id: int, ok: bool) -> None:
+        if node_id in self._entries:
+            self._entries[node_id].loading = False
+            self.load_finished.emit(node_id, ok)
+
+    def _on_error_changed(self, node_id: int) -> None:
+        if node_id in self._entries:
+            self.error_changed.emit(node_id)
+
+    def _on_find_finished(self, node_id: int, result) -> None:
+        if node_id in self._entries:
+            self.find_finished.emit(node_id, result)
