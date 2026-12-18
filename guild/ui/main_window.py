@@ -197,6 +197,7 @@ class MainWindow(QMainWindow):
         self.map_button.clicked.connect(self.toggle_map)
         self.map_view.node_activated.connect(self._on_map_node_chosen)
         self.map_view.back_requested.connect(self.close_map)
+        self.map_view.new_page_requested.connect(self._on_map_new_page)
 
         self.find_bar.find_requested.connect(self._find)
         self.find_bar.closed.connect(self._on_find_closed)
@@ -243,9 +244,12 @@ class MainWindow(QMainWindow):
         self.view.load(QUrl(url))
         self.view.setFocus()
 
-    def new_page(self) -> None:
-        self.manager.open_page(BLANK_URL)
+    def new_page(self, position: tuple[float, float] | None = None) -> None:
+        self.manager.open_page(BLANK_URL, position=position)
         self.focus_address_bar()
+
+    def _on_map_new_page(self, scene_pos) -> None:
+        self.new_page((scene_pos.x(), scene_pos.y()))
 
     def close_current_page(self) -> None:
         if self.manager.current_id is not None:
