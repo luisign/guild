@@ -22,6 +22,7 @@ from guild.ui.browser_page import ERROR_CERTIFICATE, ERROR_NETWORK
 from guild.ui import icons, theme
 from guild.ui.find_bar import FindBar
 from guild.ui.glass import GlassFrame
+from guild.ui.map_button import MapButton
 from guild.ui.map_view import MapView
 from guild.utils.constants import APP_NAME, BLANK_URL
 from guild.utils.security import ERROR, INSECURE, NEUTRAL, SECURE, security_state
@@ -91,10 +92,9 @@ class MainWindow(QMainWindow):
         self.reload_button = self._make_button("reload", "Atualizar (F5)")
         self.reload_button.setProperty("mode", "reload")
 
-        self.map_button = QToolButton()
+        self.map_button = MapButton()
         self.map_button.setObjectName("MapButton")
         self.map_button.setText("Mapa")
-        self.map_button.setToolTip("Mapa de navegação (Ctrl+M)")
         self.map_button.setCheckable(True)
 
         self.security_label = QLabel()
@@ -204,12 +204,16 @@ class MainWindow(QMainWindow):
 
         manager = self.manager
         manager.active_changed.connect(self._on_active_changed)
+        manager.unseen_changed.connect(self._update_map_dot)
         manager.url_changed.connect(lambda i, url: self._if_active(i, self._on_url_changed, url))
         manager.title_changed.connect(lambda i, title: self._if_active(i, self._on_title_changed, title))
         manager.load_started.connect(lambda i: self._if_active(i, self._on_load_started))
         manager.load_finished.connect(lambda i, ok: self._if_active(i, self._on_load_finished, ok))
         manager.error_changed.connect(lambda i: self._if_active(i, self._update_security))
         manager.find_finished.connect(lambda i, result: self._if_active(i, self._on_find_finished, result))
+
+    def _update_map_dot(self) -> None:
+        self.map_button.set_unseen(self.manager.graph.has_unseen)
 
     def _if_active(self, node_id: int, handler, *args) -> None:
         if node_id == self.manager.current_id:
