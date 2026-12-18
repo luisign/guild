@@ -94,7 +94,9 @@ class MainWindow(QMainWindow):
 
         self.map_button = MapButton()
         self.map_button.setObjectName("MapButton")
-        self.map_button.setText("Mapa")
+        self.map_button.setIcon(icons.icon("map", 20))
+        self.map_button.setIconSize(QSize(20, 20))
+        self.map_button.setAccessibleName("Mapa de navegação")
         self.map_button.setCheckable(True)
 
         self.security_label = QLabel()
