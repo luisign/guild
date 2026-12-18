@@ -1,15 +1,17 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from functools import partial
 
 from PySide6.QtCore import QObject, QTimer, QUrl, Signal
+from PySide6.QtGui import QIcon
 from PySide6.QtWebEngineCore import QWebEngineProfile
 from PySide6.QtWebEngineWidgets import QWebEngineView
 from PySide6.QtWidgets import QStackedWidget
 
 from guild.core.navigation_graph import NavigationGraph
 from guild.ui.browser_page import BrowserPage
+from guild.ui.web_view import GuildWebView
 from guild.utils.constants import BLANK_URL
 
 @dataclass
@@ -17,6 +19,7 @@ class _Entry:
     page: BrowserPage
     view: QWebEngineView
     loading: bool = False
+    icon: QIcon = field(default_factory=QIcon)
 
 class PageManager(QObject):
     active_changed = Signal(int, object)
@@ -24,6 +27,7 @@ class PageManager(QObject):
     page_closed = Signal(int)
     node_changed = Signal(int)
     unseen_changed = Signal()
+    icon_changed = Signal(int)
 
     url_changed = Signal(int, QUrl)
     title_changed = Signal(int, str)
@@ -60,6 +64,15 @@ class PageManager(QObject):
 
     def is_loading(self, node_id: int) -> bool:
         return self._entries[node_id].loading
+
+    def icon_of(self, node_id: int) -> QIcon:
+        return self._entries[node_id].icon
+
+    def mark_all_seen(self) -> None:
+        if not self.graph.has_unseen:
+            return
+        self.graph.mark_all_seen()
+        self.unseen_changed.emit()
 
     def open_page(
         self,
@@ -123,7 +136,7 @@ class PageManager(QObject):
         self.active_changed.emit(active, previous)
 
     def _make_entry(self, node_id: int) -> _Entry:
-        view = QWebEngineView()
+        view = GuildWebView()
         page = BrowserPage(self._profile, view)
         view.setPage(page)
         entry = _Entry(page, view)
@@ -132,6 +145,7 @@ class PageManager(QObject):
 
         view.urlChanged.connect(partial(self._on_url_changed, node_id))
         view.titleChanged.connect(partial(self._on_title_changed, node_id))
+        view.iconChanged.connect(partial(self._on_icon_changed, node_id))
         view.loadStarted.connect(partial(self._on_load_started, node_id))
         view.loadFinished.connect(partial(self._on_load_finished, node_id))
         page.error_changed.connect(partial(self._on_error_changed, node_id))
@@ -168,6 +182,11 @@ class PageManager(QObject):
         self.graph.update(node_id, title="" if title in (node.url, BLANK_URL) else title)
         self.title_changed.emit(node_id, title)
         self.node_changed.emit(node_id)
+
+    def _on_icon_changed(self, node_id: int, icon: QIcon) -> None:
+        if node_id in self._entries:
+            self._entries[node_id].icon = icon
+            self.icon_changed.emit(node_id)
 
     def _on_load_started(self, node_id: int) -> None:
         if node_id in self._entries:
