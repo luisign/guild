@@ -2,8 +2,19 @@ from __future__ import annotations
 
 import math
 
-from PySide6.QtCore import QPoint, QPointF, QRectF, Qt, Signal
-from PySide6.QtGui import QColor, QFont, QPainter, QPainterPath, QPainterPathStroker, QPen, QPolygonF
+from PySide6.QtCore import QPoint, QPointF, QRectF, QSize, Qt, QTimer, Signal
+from PySide6.QtGui import (
+    QColor,
+    QFont,
+    QIcon,
+    QLinearGradient,
+    QPainter,
+    QPainterPath,
+    QPainterPathStroker,
+    QPen,
+    QPixmap,
+    QPolygonF,
+)
 from PySide6.QtWidgets import QGraphicsItem, QGraphicsObject, QGraphicsScene, QGraphicsView, QMenu
 
 from guild.core import map_layout
@@ -27,6 +38,40 @@ ZOOM_STEP = 1.15
 MIN_ZOOM = 0.25
 MAX_ZOOM = 2.5
 EDGE_HIT_WIDTH = 8.0
+FAVICON_SIZE = 16.0
+FAVICON_PIXELS = 32
+BADGE_SIZE = 9.0
+SPINNER_GAP = 3.0
+SPINNER_STEP = 30
+SPINNER_ARC = 100
+SPIN_INTERVAL_MS = 60
+
+class SpinnerItem(QGraphicsItem):
+    def __init__(self, parent: QGraphicsItem):
+        super().__init__(parent)
+        self.angle = 0
+        self.setAcceptedMouseButtons(Qt.MouseButton.NoButton)
+        self.setZValue(2)
+
+    @staticmethod
+    def radius() -> float:
+        return ICON_SIZE / 2 + SPINNER_GAP
+
+    def boundingRect(self) -> QRectF:
+        reach = self.radius() + 2
+        return QRectF(-reach, -reach, 2 * reach, 2 * reach)
+
+    def advance_angle(self) -> None:
+        self.angle = (self.angle + SPINNER_STEP) % 360
+        self.update()
+
+    def paint(self, painter: QPainter, option, widget=None) -> None:
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        pen = QPen(QColor(theme.PALETTE["accent"]), 2.0)
+        pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+        painter.setPen(pen)
+        reach = self.radius()
+        painter.drawArc(QRectF(-reach, -reach, 2 * reach, 2 * reach), -self.angle * 16, SPINNER_ARC * 16)
 
 class NodeItem(QGraphicsObject):
     clicked = Signal(int)
@@ -39,6 +84,10 @@ class NodeItem(QGraphicsObject):
         self.title = ""
         self.domain = ""
         self.active = False
+        self.fresh = False
+        self.loading = False
+        self.icon_pixmap: QPixmap | None = None
+        self._icon_key = 0
         self.hovered = False
         self.close_hovered = False
         self.dragging = False
@@ -51,21 +100,47 @@ class NodeItem(QGraphicsObject):
         self.setZValue(1)
         if self._effects:
             self.setCacheMode(QGraphicsItem.CacheMode.DeviceCoordinateCache)
+        self.spinner = SpinnerItem(self)
+        self.spinner.setPos(self.icon_rect().center())
+        self.spinner.setVisible(False)
 
-    def apply(self, node: PageNode, active: bool) -> None:
+    def apply(
+        self,
+        node: PageNode,
+        active: bool,
+        icon: QIcon | None = None,
+        loading: bool = False,
+        fresh: bool = False,
+    ) -> None:
         title = node.display_title
         domain = node.domain
         tooltip = title if not node.url or node.url == "about:blank" else f"{title}\n{node.url}"
-        changed = (title, domain, active) != (self.title, self.domain, self.active)
-        self.title, self.domain, self.active = title, domain, active
+        key = 0 if icon is None or icon.isNull() else icon.cacheKey()
+        changed = (title, domain, active, key, fresh) != (
+            self.title,
+            self.domain,
+            self.active,
+            self._icon_key,
+            self.fresh,
+        )
+        self.title, self.domain, self.active, self.fresh = title, domain, active, fresh
+        if key != self._icon_key:
+            self._icon_key = key
+            self.icon_pixmap = None if key == 0 else icon.pixmap(QSize(FAVICON_PIXELS, FAVICON_PIXELS))
         self.setToolTip(tooltip)
         if (node.x, node.y) != (self.x(), self.y()):
             self.setPos(node.x, node.y)
+        self.loading = loading
+        self.spinner.setVisible(loading)
         if changed:
             self.update()
 
     def card_rect(self) -> QRectF:
         return QRectF(-CARD_W / 2, -CARD_H / 2, CARD_W, CARD_H)
+
+    def icon_rect(self) -> QRectF:
+        rect = self.card_rect()
+        return QRectF(rect.left() + PADDING, rect.center().y() - ICON_SIZE / 2, ICON_SIZE, ICON_SIZE)
 
     def boundingRect(self) -> QRectF:
         return self.card_rect().adjusted(-SHADOW_PAD, -SHADOW_PAD, SHADOW_PAD, SHADOW_PAD + 3)
@@ -94,16 +169,36 @@ class NodeItem(QGraphicsObject):
         elif self.hovered:
             pen = QPen(QColor(palette["text_secondary"]), 1.0)
         else:
-            pen = QPen(QColor(palette["border"]), 1.0)
-        fill = QColor(255, 255, 255, 245) if self._effects else QColor(palette["surface"])
+            pen = QPen(QColor(palette["border"] if self._effects else palette["border_strong"]), 1.0)
+        inset = pen.widthF() / 2.0
+        body = rect.adjusted(inset, inset, -inset, -inset)
         painter.setPen(pen)
-        painter.setBrush(fill)
-        painter.drawRoundedRect(rect.adjusted(1, 1, -1, -1), RADIUS, RADIUS)
+        painter.setBrush(self._fill(body))
+        painter.drawRoundedRect(body, RADIUS, RADIUS)
+        if self._effects:
+            self._paint_highlight(painter, body)
 
         self._paint_icon(painter, rect)
         self._paint_text(painter, rect)
         if self.close_visible():
             self._paint_close(painter)
+
+    def _fill(self, body: QRectF):
+        if not self._effects:
+            return QColor(theme.PALETTE["surface"])
+        gradient = QLinearGradient(body.topLeft(), body.bottomLeft())
+        gradient.setColorAt(0.0, QColor(255, 255, 255, 250))
+        gradient.setColorAt(1.0, QColor(249, 250, 249, 244))
+        return gradient
+
+    def _paint_highlight(self, painter: QPainter, body: QRectF) -> None:
+        inner = body.adjusted(1.5, 1.5, -1.5, -1.5)
+        path = QPainterPath()
+        path.moveTo(inner.left() + RADIUS, inner.top())
+        path.lineTo(inner.right() - RADIUS, inner.top())
+        painter.setBrush(Qt.BrushStyle.NoBrush)
+        painter.setPen(QPen(QColor(255, 255, 255, 235), 1.0))
+        painter.drawPath(path)
 
     def _paint_shadow(self, painter: QPainter, rect: QRectF) -> None:
         red, green, blue = theme.SHADOW_RGB
@@ -116,17 +211,33 @@ class NodeItem(QGraphicsObject):
 
     def _paint_icon(self, painter: QPainter, rect: QRectF) -> None:
         palette = theme.PALETTE
-        icon_rect = QRectF(rect.left() + PADDING, rect.center().y() - ICON_SIZE / 2, ICON_SIZE, ICON_SIZE)
+        icon_rect = self.icon_rect()
         painter.setPen(Qt.PenStyle.NoPen)
-        painter.setBrush(QColor(palette["background"]) if self._effects else QColor(palette["border"]))
+        painter.setBrush(QColor(theme.blend(palette["border"], 0.6, palette["surface"])))
         painter.drawEllipse(icon_rect)
-        if self.domain:
+        if self.icon_pixmap is not None:
+            side = FAVICON_SIZE
+            target = QRectF(0, 0, side, side)
+            target.moveCenter(icon_rect.center())
+            painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+            painter.drawPixmap(target, self.icon_pixmap, QRectF(self.icon_pixmap.rect()))
+        elif self.domain:
             font = QFont(painter.font())
             font.setPixelSize(13)
             font.setWeight(QFont.Weight.DemiBold)
             painter.setFont(font)
             painter.setPen(QColor(palette["text_secondary"]))
             painter.drawText(icon_rect, Qt.AlignmentFlag.AlignCenter, self.domain[0].upper())
+        if self.fresh:
+            self._paint_badge(painter, icon_rect)
+
+    def _paint_badge(self, painter: QPainter, icon_rect: QRectF) -> None:
+        palette = theme.PALETTE
+        badge = QRectF(0, 0, BADGE_SIZE, BADGE_SIZE)
+        badge.moveCenter(QPointF(icon_rect.right() - 1.0, icon_rect.top() + 1.0))
+        painter.setPen(QPen(QColor(palette["surface"]), 1.5))
+        painter.setBrush(QColor(palette["accent"]))
+        painter.drawEllipse(badge)
 
     def _paint_text(self, painter: QPainter, rect: QRectF) -> None:
         palette = theme.PALETTE
@@ -299,6 +410,10 @@ class MapView(QGraphicsView):
         self._nodes: dict[int, NodeItem] = {}
         self._edges: dict[int, EdgeItem] = {}
         self._pan_last: QPoint | None = None
+        self._fresh: set[int] = set()
+        self._spin_timer = QTimer(self)
+        self._spin_timer.setInterval(SPIN_INTERVAL_MS)
+        self._spin_timer.timeout.connect(self._spin)
 
         scene = QGraphicsScene(self)
         scene.setSceneRect(-SCENE_EXTENT, -SCENE_EXTENT, 2 * SCENE_EXTENT, 2 * SCENE_EXTENT)
@@ -314,6 +429,9 @@ class MapView(QGraphicsView):
         manager.page_closed.connect(self._on_graph_changed)
         manager.node_changed.connect(self._on_graph_changed)
         manager.active_changed.connect(self._on_graph_changed)
+        manager.icon_changed.connect(self._on_node_state_changed)
+        manager.load_started.connect(self._on_node_state_changed)
+        manager.load_finished.connect(self._on_node_state_changed)
 
     @property
     def zoom(self) -> float:
@@ -333,6 +451,9 @@ class MapView(QGraphicsView):
         return self.mapFromScene(item.mapToScene(item.close_rect().center()))
 
     def open(self) -> None:
+        graph = self._manager.graph
+        self._fresh = {node.id for node in graph.nodes() if node.unseen}
+        self._manager.mark_all_seen()
         self.resetTransform()
         self.refresh()
         active = self._nodes.get(self._manager.graph.active_id)
@@ -356,7 +477,7 @@ class MapView(QGraphicsView):
                 item.close_requested.connect(self._manager.close_page)
                 scene.addItem(item)
                 self._nodes[node.id] = item
-            item.apply(node, node.id == graph.active_id)
+            self._apply_node(item, node)
 
         children = {node.id: node for node in nodes.values() if node.parent_id is not None}
         for child_id in [i for i in self._edges if i not in children]:
@@ -370,6 +491,45 @@ class MapView(QGraphicsView):
                 self._edges[child_id] = edge
             else:
                 edge.set_endpoints(start, end)
+        self._sync_spinner()
+
+    def _apply_node(self, item: NodeItem, node: PageNode) -> None:
+        manager = self._manager
+        item.apply(
+            node,
+            node.id == manager.graph.active_id,
+            icon=manager.icon_of(node.id),
+            loading=manager.is_loading(node.id),
+            fresh=node.id in self._fresh,
+        )
+
+    def _sync_spinner(self) -> None:
+        wanted = self.isVisible() and any(item.loading for item in self._nodes.values())
+        if wanted and not self._spin_timer.isActive():
+            self._spin_timer.start()
+        elif not wanted and self._spin_timer.isActive():
+            self._spin_timer.stop()
+
+    def _spin(self) -> None:
+        for item in self._nodes.values():
+            if item.loading:
+                item.spinner.advance_angle()
+
+    def _on_node_state_changed(self, node_id: int, *_args) -> None:
+        if not self.isVisible():
+            return
+        item = self._nodes.get(node_id)
+        if item is not None and node_id in self._manager.graph:
+            self._apply_node(item, self._manager.graph.get(node_id))
+        self._sync_spinner()
+
+    def showEvent(self, event) -> None:
+        super().showEvent(event)
+        self._sync_spinner()
+
+    def hideEvent(self, event) -> None:
+        self._spin_timer.stop()
+        super().hideEvent(event)
 
     def _edge_points(self, parent_id: int, child_id: int) -> tuple[QPointF, QPointF]:
         parent, child = self._nodes[parent_id], self._nodes[child_id]
