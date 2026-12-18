@@ -24,10 +24,10 @@ ERROR_NONE = None
 ERROR_CERTIFICATE = "certificate"
 ERROR_NETWORK = "network"
 
-
 class BrowserPage(QWebEnginePage):
     error_changed = Signal()
     new_window_blocked = Signal(QUrl)
+    child_requested = Signal(object, bool)
 
     def __init__(self, profile: QWebEngineProfile | None = None, parent=None):
         if profile is None:
@@ -72,15 +72,13 @@ class BrowserPage(QWebEnginePage):
             html = render_certificate_error(url, error_string)
         else:
             html = render_network_error(url, error_string)
-
         script = f"document.open();document.write({json.dumps(html)});document.close();0"
         QTimer.singleShot(0, self, lambda: self.runJavaScript(script))
 
     def _on_new_window_requested(self, request: QWebEngineNewWindowRequest) -> None:
-        destination = request.destination()
+
         if not request.isUserInitiated():
             self.new_window_blocked.emit(request.requestedUrl())
             return
-        if destination == QWebEngineNewWindowRequest.DestinationType.InNewBackgroundTab:
-            return
-        self.load(request.requestedUrl())
+        background = request.destination() == QWebEngineNewWindowRequest.DestinationType.InNewBackgroundTab
+        self.child_requested.emit(request, background)
