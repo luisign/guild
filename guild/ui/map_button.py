@@ -6,8 +6,8 @@ from PySide6.QtWidgets import QToolButton
 
 from guild.ui import theme
 
-DOT_SIZE = 9.0
-DOT_MARGIN = 5.0
+DOT_SIZE = 8.0
+DOT_MARGIN = 2.0
 BASE_TOOLTIP = "Mapa de navegação (Ctrl+M)"
 UNSEEN_TOOLTIP = BASE_TOOLTIP + "\nHá páginas abertas em segundo plano"
 
