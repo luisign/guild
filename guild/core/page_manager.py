@@ -67,9 +67,10 @@ class PageManager(QObject):
         parent_id: int | None = None,
         activate: bool = True,
         load: bool = True,
+        position: tuple[float, float] | None = None,
     ) -> int:
         previous = self.graph.active_id
-        node = self.graph.create(parent_id=parent_id, url=url, activate=activate)
+        node = self.graph.create(parent_id=parent_id, url=url, activate=activate, position=position)
         entry = self._make_entry(node.id)
         if load:
             entry.view.load(QUrl(url))
