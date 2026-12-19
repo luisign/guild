@@ -1,7 +1,7 @@
 from __future__ import annotations
 import logging
 import sqlite3
-from PySide6.QtCore import QEvent, QSize, Qt, QTimer, QUrl, Signal
+from PySide6.QtCore import QEvent, QPoint, QSize, Qt, QTimer, QUrl, Signal
 from PySide6.QtGui import QColor, QKeySequence, QPalette, QPixmap, QShortcut
 from PySide6.QtWebEngineCore import QWebEngineNewWindowRequest, QWebEnginePage, QWebEngineProfile
 from PySide6.QtWidgets import (
@@ -20,6 +20,7 @@ from PySide6.QtWidgets import (
 
 from guild.core.history_recorder import HistoryRecorder
 from guild.core.page_manager import PageManager
+from guild.core.permissions import origin_label, phrase_for
 from guild.core.session import SessionSnapshot
 from guild.core.storage import NullStorage
 from guild.ui.browser_page import ERROR_CERTIFICATE, ERROR_NETWORK
@@ -30,6 +31,7 @@ from guild.ui.history_panel import HistoryPanel
 from guild.ui.list_panel import PanelScrim
 from guild.ui.map_button import MapButton
 from guild.ui.map_view import MapView
+from guild.ui.permission_popover import PermissionPopover
 from guild.ui.window_chrome import DragArea, TopBar, WindowChrome
 from guild.utils.constants import APP_NAME, BLANK_URL
 from guild.utils.security import ERROR, INSECURE, NEUTRAL, SECURE, security_state
@@ -218,6 +220,7 @@ class MainWindow(QMainWindow):
             self._storage, central, PRIVATE_BOOKMARKS_MESSAGE if self._private else None
         )
         self.find_bar = FindBar(central)
+        self.permission_popover = PermissionPopover(central)
         self.content.installEventFilter(self)
 
     def _build_menu(self) -> QMenu:
@@ -279,6 +282,7 @@ class MainWindow(QMainWindow):
             panel.close_requested.connect(self.dismiss_panels)
             panel.closed.connect(self._on_panel_closed)
         self.bookmarks_panel.removed.connect(self._update_star)
+        self.permission_popover.decided.connect(self._answer_permission)
 
         manager = self.manager
         manager.active_changed.connect(self._on_active_changed)
@@ -290,6 +294,7 @@ class MainWindow(QMainWindow):
         manager.error_changed.connect(lambda i: self._if_active(i, self._update_security))
         manager.find_finished.connect(lambda i, result: self._if_active(i, self._on_find_finished, result))
         manager.window_requested.connect(self.new_window_requested)
+        manager.permissions.changed.connect(lambda i: self._if_active(i, self._sync_permission_popover))
 
     def _update_map_dot(self) -> None:
         self.map_button.set_unseen(self.manager.graph.has_unseen)
@@ -388,6 +393,7 @@ class MainWindow(QMainWindow):
         self.map_view.open()
         self.map_button.setChecked(True)
         self._update_nav_buttons()
+        self._sync_permission_popover()
 
     def close_map(self, focus_page: bool = True) -> None:
         if not self.in_map_mode:
@@ -395,6 +401,7 @@ class MainWindow(QMainWindow):
         self.content.setCurrentWidget(self.manager.stack)
         self.map_button.setChecked(False)
         self._update_nav_buttons()
+        self._sync_permission_popover()
         if focus_page:
             self.view.setFocus()
 
@@ -437,6 +444,35 @@ class MainWindow(QMainWindow):
         self.page.findText("")
         self.view.setFocus()
 
+    def _sync_permission_popover(self) -> None:
+        node_id = self.manager.current_id
+        permission = None if node_id is None else self.manager.permissions.current(node_id)
+        if permission is None or self.in_map_mode or self.visible_panel is not None:
+            self.permission_popover.hide()
+            return
+        self.permission_popover.show_request(
+            origin_label(permission.origin()),
+            phrase_for(permission.permissionType()),
+            self.manager.permissions.count(node_id) - 1,
+        )
+        self._place_permission_popover()
+        self.permission_popover.show()
+        self.permission_popover.raise_()
+
+    def _place_permission_popover(self) -> None:
+        popover = self.permission_popover
+        field = self.address_field
+        left = field.mapTo(self._body, QPoint(0, 0)).x()
+        popover.fit_to(self._body.width() - left - 8)
+        popover.move(max(0, left - popover._pad), self.content.geometry().top() - popover._pad + 4)
+
+    def _answer_permission(self, decision: str) -> None:
+        node_id = self.manager.current_id
+        if node_id is not None:
+            self.manager.permissions.answer(node_id, decision)
+        if not self.in_map_mode:
+            self.view.setFocus()
+
     def _place_find_bar(self) -> None:
         self.find_bar.adjustSize()
         geometry = self.content.geometry()
@@ -449,6 +485,8 @@ class MainWindow(QMainWindow):
             if self.find_bar.isVisible():
                 self._place_find_bar()
             self._place_panels()
+            if self.permission_popover.isVisible():
+                self._place_permission_popover()
         return super().eventFilter(watched, event)
 
     @property
@@ -486,6 +524,7 @@ class MainWindow(QMainWindow):
         self.panel_scrim.raise_()
         self._place_panel(panel)
         panel.open_panel()
+        self._sync_permission_popover()
 
     def _place_panels(self) -> None:
         panel = self.visible_panel
@@ -514,6 +553,7 @@ class MainWindow(QMainWindow):
     def _on_panel_closed(self) -> None:
         if self.visible_panel is None:
             self.panel_scrim.hide()
+        self._sync_permission_popover()
 
     def _open_from_panel(self, url: str, new_page: bool) -> None:
         self.close_panels()
@@ -592,6 +632,7 @@ class MainWindow(QMainWindow):
         self._update_nav_buttons()
         self._update_security()
         self._update_star()
+        self._sync_permission_popover()
         if not self.in_map_mode:
             self.view.setFocus()
 
