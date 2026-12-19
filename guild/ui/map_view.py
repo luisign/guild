@@ -546,7 +546,7 @@ class MapView(QGraphicsView):
 
     def _on_item_moved(self, node_id: int, x: float, y: float) -> None:
         graph = self._manager.graph
-        graph.move(node_id, x, y)
+        self._manager.move_node(node_id, x, y)
         for child_id, edge in self._edges.items():
             parent_id = graph.get(child_id).parent_id
             if node_id in (child_id, parent_id):
