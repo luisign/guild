@@ -1,0 +1,275 @@
+import pytest
+
+pytest.importorskip("PySide6.QtWebEngineWidgets")
+
+from PySide6.QtCore import QEvent, QPoint, QSize, Qt
+from PySide6.QtGui import QEnterEvent, QWindow
+from PySide6.QtTest import QTest
+from PySide6.QtWidgets import QApplication
+
+from guild.ui.main_window import MainWindow
+from guild.ui.window_chrome import (
+    GRIP_EDGES,
+    RESIZE_CORNER,
+    RESIZE_MARGIN,
+    DragArea,
+    cursor_for,
+    grip_rect,
+)
+from tests.helpers import show_and_settle, wait_until
+
+LEFT = Qt.MouseButton.LeftButton
+RIGHT = Qt.MouseButton.RightButton
+NO_MOD = Qt.KeyboardModifier.NoModifier
+Edge = Qt.Edge
+
+@pytest.fixture
+def window(app):
+    win = MainWindow()
+    win.resize(1000, 700)
+    show_and_settle(win)
+    yield win
+    win.close()
+    QTest.qWait(50)
+
+@pytest.fixture
+def calls(monkeypatch):
+    recorded = {"move": 0, "resize": []}
+    monkeypatch.setattr(QWindow, "startSystemMove", lambda self: recorded.__setitem__("move", recorded["move"] + 1) or True)
+    monkeypatch.setattr(QWindow, "startSystemResize", lambda self, edges: recorded["resize"].append(edges) or True)
+    return recorded
+
+def center_in_bar(window, widget) -> QPoint:
+    return widget.mapTo(window.top_bar, widget.rect().center())
+
+def press(window, point: QPoint, button=LEFT) -> None:
+    QTest.mousePress(window.top_bar, button, NO_MOD, point)
+    QTest.mouseRelease(window.top_bar, button, NO_MOD, point)
+
+def grip_for(window, edges):
+    return next(g for g in window.chrome.grips if g.edges == edges)
+
+def test_window_is_frameless_and_keeps_its_title_for_the_system(window):
+    assert window.windowFlags() & Qt.WindowType.FramelessWindowHint
+    assert window.windowTitle() == "Guild" or window.windowTitle().endswith("Guild")
+
+def test_the_three_buttons_sit_at_the_right_end_of_the_bar(window):
+    controls = window.chrome.controls
+    assert controls.parent() is window.top_bar
+    buttons = [controls.minimize_button, controls.maximize_button, controls.close_button]
+    xs = [b.mapTo(window.top_bar, QPoint(0, 0)).x() for b in buttons]
+    assert xs == sorted(xs)
+    assert xs[0] > window.menu_button.mapTo(window.top_bar, QPoint(0, 0)).x()
+    assert buttons[-1].mapTo(window.top_bar, buttons[-1].rect().bottomRight()).x() <= window.top_bar.width()
+    assert [b.toolTip() for b in buttons] == ["Minimizar", "Maximizar", "Fechar"]
+    assert [b.accessibleName() for b in buttons] == ["Minimizar", "Maximizar", "Fechar"]
+    assert all(not b.icon().isNull() for b in buttons)
+    assert all(b.height() == b.width() for b in buttons)
+
+def test_close_button_closes_the_window(window):
+    closed = []
+    window.closed.connect(closed.append)
+    window.chrome.controls.close_button.click()
+    assert not window.isVisible()
+    assert closed == [window]
+
+def test_minimize_button_minimizes(window):
+    window.chrome.controls.minimize_button.click()
+    assert wait_until(lambda: window.isMinimized(), 3000)
+    window.showNormal()
+
+def test_maximize_button_toggles_and_changes_icon_and_tooltip(window):
+    controls = window.chrome.controls
+    before = controls.maximize_button.icon().pixmap(18).toImage()
+    controls.maximize_button.click()
+    assert wait_until(lambda: window.isMaximized(), 3000)
+    assert wait_until(lambda: controls.maximize_button.toolTip() == "Restaurar", 3000)
+    assert controls.maximize_button.accessibleName() == "Restaurar"
+    assert controls.maximize_button.icon().pixmap(18).toImage() != before
+    controls.maximize_button.click()
+    assert wait_until(lambda: not window.isMaximized(), 3000)
+    assert wait_until(lambda: controls.maximize_button.toolTip() == "Maximizar", 3000)
+    assert controls.maximize_button.icon().pixmap(18).toImage() == before
+
+def test_controls_are_hidden_in_full_screen_and_come_back(window):
+    window.showFullScreen()
+    assert wait_until(lambda: window.isFullScreen(), 3000)
+    assert wait_until(lambda: not window.chrome.controls.isVisible(), 3000)
+    window.showNormal()
+    assert wait_until(lambda: window.chrome.controls.isVisible(), 3000)
+
+def test_close_button_hover_icon_is_white_and_restored_on_leave(window):
+    button = window.chrome.controls.close_button
+    normal = button.icon().pixmap(18).toImage()
+    QApplication.sendEvent(button, QEnterEvent(button.rect().center(), button.rect().center(), button.rect().center()))
+    hovered = button.icon().pixmap(18).toImage()
+    assert hovered != normal
+    solid = [hovered.pixelColor(x, y) for x in range(hovered.width()) for y in range(hovered.height()) if hovered.pixelColor(x, y).alpha() > 200]
+    assert solid and all(c.red() > 240 and c.green() > 240 and c.blue() > 240 for c in solid)
+    QApplication.sendEvent(button, QEvent(QEvent.Type.Leave))
+    assert button.icon().pixmap(18).toImage() == normal
+
+def test_pressing_the_empty_parts_of_the_bar_starts_a_system_move(window, calls):
+    areas = window.top_bar.findChildren(DragArea)
+    assert len(areas) == 2
+    for area in areas:
+        press(window, center_in_bar(window, area))
+    press(window, QPoint(2, 2))
+    assert calls["move"] == 3
+
+def test_drag_areas_are_on_both_sides_of_the_address_field(window):
+    left, right = sorted(window.top_bar.findChildren(DragArea), key=lambda a: a.x())
+    assert left.mapTo(window.top_bar, QPoint(0, 0)).x() < window.address_field.mapTo(window.top_bar, QPoint(0, 0)).x()
+    assert right.mapTo(window.top_bar, QPoint(0, 0)).x() > window.address_field.mapTo(window.top_bar, QPoint(0, 0)).x()
+    assert left.width() > 8 and right.width() > 8
+
+def test_pressing_controls_and_the_address_field_does_not_move_the_window(window, calls):
+    window.security_label.setText("Não seguro")
+    window.security_label.show()
+    QTest.qWait(50)
+    widgets = [
+        window.back_button,
+        window.forward_button,
+        window.reload_button,
+        window.map_button,
+        window.address,
+        window.star_button,
+        window.menu_button,
+        window.security_label,
+        window.chrome.controls.minimize_button,
+        window.chrome.controls.maximize_button,
+    ]
+    for widget in widgets:
+        press(window, center_in_bar(window, widget))
+    window.showNormal()
+    assert calls["move"] == 0
+
+def test_only_the_left_button_moves_the_window(window, calls):
+    area = window.top_bar.findChildren(DragArea)[0]
+    press(window, center_in_bar(window, area), RIGHT)
+    press(window, center_in_bar(window, area), Qt.MouseButton.MiddleButton)
+    assert calls["move"] == 0
+
+def test_no_move_in_full_screen(window, calls):
+    window.showFullScreen()
+    assert wait_until(lambda: window.isFullScreen(), 3000)
+    area = window.top_bar.findChildren(DragArea)[0]
+    press(window, center_in_bar(window, area))
+    assert calls["move"] == 0
+    window.showNormal()
+
+def test_double_click_on_the_empty_bar_maximizes_and_restores(window, calls):
+    area = window.top_bar.findChildren(DragArea)[0]
+    point = center_in_bar(window, area)
+    QTest.mouseDClick(window.top_bar, LEFT, NO_MOD, point)
+    assert wait_until(lambda: window.isMaximized(), 3000)
+    QTest.mouseDClick(window.top_bar, LEFT, NO_MOD, point)
+    assert wait_until(lambda: not window.isMaximized(), 3000)
+
+def test_double_click_on_a_button_or_the_field_does_not_maximize(window, calls):
+    for widget in (window.map_button, window.address_field, window.back_button):
+        QTest.mouseDClick(window.top_bar, LEFT, NO_MOD, center_in_bar(window, widget))
+    QTest.qWait(150)
+    assert not window.isMaximized()
+
+def test_eight_grips_with_the_right_cursors(window):
+    assert len(window.chrome.grips) == 8
+    assert {g.edges for g in window.chrome.grips} == set(GRIP_EDGES)
+    assert grip_for(window, Edge.LeftEdge).cursor().shape() == Qt.CursorShape.SizeHorCursor
+    assert grip_for(window, Edge.RightEdge).cursor().shape() == Qt.CursorShape.SizeHorCursor
+    assert grip_for(window, Edge.TopEdge).cursor().shape() == Qt.CursorShape.SizeVerCursor
+    assert grip_for(window, Edge.BottomEdge).cursor().shape() == Qt.CursorShape.SizeVerCursor
+    assert grip_for(window, Edge.LeftEdge | Edge.TopEdge).cursor().shape() == Qt.CursorShape.SizeFDiagCursor
+    assert grip_for(window, Edge.RightEdge | Edge.BottomEdge).cursor().shape() == Qt.CursorShape.SizeFDiagCursor
+    assert grip_for(window, Edge.RightEdge | Edge.TopEdge).cursor().shape() == Qt.CursorShape.SizeBDiagCursor
+    assert grip_for(window, Edge.LeftEdge | Edge.BottomEdge).cursor().shape() == Qt.CursorShape.SizeBDiagCursor
+    assert cursor_for(Edge.LeftEdge) == Qt.CursorShape.SizeHorCursor
+
+def test_grip_geometry_hugs_the_window_edges(window):
+    width, height = window.width(), window.height()
+    left = grip_for(window, Edge.LeftEdge).geometry()
+    assert (left.x(), left.width()) == (0, RESIZE_MARGIN) and left.height() == height - 2 * RESIZE_CORNER
+    right = grip_for(window, Edge.RightEdge).geometry()
+    assert (right.x(), right.width()) == (width - RESIZE_MARGIN, RESIZE_MARGIN)
+    top = grip_for(window, Edge.TopEdge).geometry()
+    assert (top.y(), top.height()) == (0, RESIZE_MARGIN) and top.width() == width - 2 * RESIZE_CORNER
+    bottom = grip_for(window, Edge.BottomEdge).geometry()
+    assert (bottom.y(), bottom.height()) == (height - RESIZE_MARGIN, RESIZE_MARGIN)
+    corner = grip_for(window, Edge.RightEdge | Edge.BottomEdge).geometry()
+    assert (corner.x(), corner.y()) == (width - RESIZE_CORNER, height - RESIZE_CORNER)
+    assert corner.size() == QSize(RESIZE_CORNER, RESIZE_CORNER)
+
+def test_grips_follow_the_window_size(window):
+    window.resize(800, 600)
+    QTest.qWait(100)
+    assert grip_for(window, Edge.RightEdge).geometry().x() == window.width() - RESIZE_MARGIN
+    assert grip_for(window, Edge.BottomEdge).geometry().y() == window.height() - RESIZE_MARGIN
+
+def test_grips_cover_every_border_pixel_exactly_once_and_nothing_inside():
+    size = QSize(300, 200)
+    rects = [grip_rect(edges, size) for edges in GRIP_EDGES]
+    for x in range(size.width()):
+        for y in range(size.height()):
+            hits = sum(1 for r in rects if r.contains(x, y))
+            on_border = x < RESIZE_MARGIN or y < RESIZE_MARGIN or x >= 300 - RESIZE_MARGIN or y >= 200 - RESIZE_MARGIN
+            if on_border:
+                assert hits == 1, (x, y)
+            else:
+                assert hits <= 1, (x, y)
+            in_corner = (x < RESIZE_CORNER or x >= 300 - RESIZE_CORNER) and (y < RESIZE_CORNER or y >= 200 - RESIZE_CORNER)
+            if not on_border and not in_corner:
+                assert hits == 0, (x, y)
+
+def test_pressing_a_grip_starts_a_system_resize_with_its_edges(window, calls):
+    for edges in GRIP_EDGES:
+        grip = grip_for(window, edges)
+        QTest.mouseClick(grip, LEFT, NO_MOD, grip.rect().center())
+    assert calls["resize"] == list(GRIP_EDGES)
+
+def test_right_click_on_a_grip_does_not_resize(window, calls):
+    grip = grip_for(window, Edge.LeftEdge)
+    QTest.mouseClick(grip, RIGHT, NO_MOD, grip.rect().center())
+    assert calls["resize"] == []
+
+def test_grips_are_above_the_page_and_the_bar(window):
+    children = window.children()
+    grips = window.chrome.grips
+    central = window.centralWidget()
+    assert all(children.index(g) > children.index(central) for g in grips)
+    assert all(g.isVisible() for g in grips)
+    for grip in grips:
+        center = grip.geometry().center()
+        assert window.childAt(center) is grip
+
+def test_grips_disappear_when_maximized_and_return_after_restore(window):
+    window.showMaximized()
+    assert wait_until(lambda: window.isMaximized(), 3000)
+    assert wait_until(lambda: not any(g.isVisible() for g in window.chrome.grips), 3000)
+    window.showNormal()
+    assert wait_until(lambda: all(g.isVisible() for g in window.chrome.grips), 3000)
+
+def test_grips_disappear_in_full_screen(window):
+    window.showFullScreen()
+    assert wait_until(lambda: window.isFullScreen(), 3000)
+    assert wait_until(lambda: not any(g.isVisible() for g in window.chrome.grips), 3000)
+    window.showNormal()
+    assert wait_until(lambda: all(g.isVisible() for g in window.chrome.grips), 3000)
+
+def test_new_windows_get_their_own_controls_and_grips(app):
+    first, second = MainWindow(), MainWindow()
+    show_and_settle(first)
+    show_and_settle(second)
+    assert first.chrome is not second.chrome
+    assert first.chrome.controls is not second.chrome.controls
+    second.chrome.controls.close_button.click()
+    assert first.isVisible() and not second.isVisible()
+    first.close()
+
+def test_double_click_on_the_bar_does_not_leave_full_screen(window, calls):
+    window.showFullScreen()
+    assert wait_until(lambda: window.isFullScreen(), 3000)
+    area = window.top_bar.findChildren(DragArea)[0]
+    QTest.mouseDClick(window.top_bar, LEFT, NO_MOD, center_in_bar(window, area))
+    QTest.qWait(200)
+    assert window.isFullScreen()
+    window.showNormal()
