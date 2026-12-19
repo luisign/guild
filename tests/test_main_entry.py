@@ -15,6 +15,11 @@ from PySide6.QtGui import QGuiApplication
 from PySide6.QtWidgets import QApplication
 
 def fake_exec():
+    from PySide6.QtCore import QEventLoop, QTimer
+
+    loop = QEventLoop()
+    QTimer.singleShot(1200, loop.quit)
+    loop.exec()
     visible = [w for w in QApplication.topLevelWidgets() if w.isVisible()]
     print("DESKTOP", QGuiApplication.desktopFileName())
     print("NAME", QGuiApplication.applicationName())
@@ -33,7 +38,7 @@ import main
 sys.exit(main.main())
 """
 
-def run_main(tmp_path, icon: Path):
+def launch_main(tmp_path, icon: Path):
     env = dict(os.environ)
     env["TEST_ICON"] = str(icon)
     env["XDG_DATA_HOME"] = str(tmp_path / "data")
@@ -48,6 +53,10 @@ def run_main(tmp_path, icon: Path):
         timeout=90,
     )
     assert result.returncode == 0, result.stderr[-1500:]
+    return result
+
+def run_main(tmp_path, icon: Path):
+    result = launch_main(tmp_path, icon)
     return dict(line.split(" ", 1) for line in result.stdout.splitlines() if line.split(" ", 1)[0].isupper())
 
 @pytest.fixture
@@ -75,3 +84,22 @@ def test_entry_point_runs_without_the_png(tmp_path):
     values = run_main(tmp_path, tmp_path / "ausente.png")
     assert values["ICON"] == "False"
     assert values["DESKTOP"] == "guild" and values["WINDOWS"] == "1"
+
+def test_entry_point_keeps_the_data_in_the_user_folders_and_shuts_down_cleanly(tmp_path, png):
+    result = launch_main(tmp_path, png)
+    database = tmp_path / "data" / "guild" / "guild.db"
+    assert database.is_file()
+    assert (tmp_path / "data" / "guild" / "profile").is_dir()
+    assert (tmp_path / "cache" / "guild" / "http").is_dir()
+    assert "Release of profile requested" not in result.stderr
+    from guild.core.storage import Storage
+
+    store = Storage(database)
+    snapshot = store.load_session()
+    store.close()
+    assert snapshot is not None and len(snapshot.pages) == 1
+
+def test_entry_point_creates_nothing_inside_the_source_tree(tmp_path, png):
+    before = {p for p in ROOT.rglob("*.db")}
+    run_main(tmp_path, png)
+    assert {p for p in ROOT.rglob("*.db")} == before
