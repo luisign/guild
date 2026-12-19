@@ -3,7 +3,6 @@ import pytest
 pytest.importorskip("PySide6.QtWebEngineWidgets")
 
 from PySide6.QtTest import QTest
-
 import guild.ui.main_window as main_window
 from guild.ui import icons
 from guild.ui.glass import GlassFrame
@@ -61,9 +60,9 @@ def test_menu_lists_documented_items_with_shortcuts(window):
         "Configurações\tCtrl+,",
     ]
 
-def test_only_find_and_new_window_are_active_in_the_menu_for_now(window):
+def test_only_the_implemented_entries_are_active_in_the_menu(window):
     enabled = [a.text().split("\t")[0] for a in window.menu_button.menu().actions() if a.isEnabled() and not a.isSeparator()]
-    assert enabled == ["Localizar na página", "Nova janela"]
+    assert enabled == ["Histórico", "Favoritos", "Localizar na página", "Nova janela"]
 
 def test_menu_find_opens_the_find_bar(window):
     find_action = next(a for a in window.menu_button.menu().actions() if a.text().startswith("Localizar"))
