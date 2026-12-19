@@ -62,8 +62,9 @@ def install(
     from guild.ui.app_icon import ICON_PATH, load_source, rounded_pixmap
 
     app = QGuiApplication.instance() or QGuiApplication([])
-    source = load_source(icon_path or ICON_PATH)
-    written = {"desktop": None, "icons": [], "icon_missing": source is None}
+    used_path = Path(icon_path or ICON_PATH)
+    source = load_source(used_path)
+    written = {"desktop": None, "icons": [], "icon_missing": source is None, "icon_path": used_path}
     if source is not None:
         for size in ICON_SIZES:
             target = icon_file_path(size, base)
@@ -117,7 +118,10 @@ def main(argv: list[str] | None = None) -> int:
         written = install()
         print(f"Entrada criada: {written['desktop']}")
         if written["icon_missing"]:
-            print("Ícone não encontrado: coloque guild_icon.png em guild/assets/ e rode o comando de novo.")
+            path = written["icon_path"]
+            reason = "o Qt não conseguiu ler a imagem" if path.exists() else "arquivo não encontrado"
+            print(f"Ícone não instalado ({reason}): {path}")
+            print("Coloque guild_icon.png em guild/assets/ e rode o comando de novo.")
         else:
             print(f"Ícones criados: {len(written['icons'])} tamanhos")
         return 0
