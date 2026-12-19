@@ -3,17 +3,22 @@ import pytest
 pytest.importorskip("PySide6.QtWebEngineWidgets")
 
 from PySide6.QtCore import QEvent, QPoint, QSize, Qt
-from PySide6.QtGui import QEnterEvent, QWindow
+from PySide6.QtGui import QEnterEvent, QImage, QRegion, QWindow
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication
+from PySide6.QtWidgets import QApplication, QWidget
 
 from guild.ui.main_window import MainWindow
+from guild.ui.theme import effects_enabled
 from guild.ui.window_chrome import (
     GRIP_EDGES,
     RESIZE_CORNER,
     RESIZE_MARGIN,
+    WINDOW_MARGIN,
     DragArea,
+    TopBar,
+    WindowChrome,
     cursor_for,
+    grip_metrics,
     grip_rect,
 )
 from tests.helpers import show_and_settle, wait_until
@@ -186,24 +191,86 @@ def test_eight_grips_with_the_right_cursors(window):
     assert cursor_for(Edge.LeftEdge) == Qt.CursorShape.SizeHorCursor
 
 def test_grip_geometry_hugs_the_window_edges(window):
+    margin, corner_size = grip_metrics(WINDOW_MARGIN)
     width, height = window.width(), window.height()
     left = grip_for(window, Edge.LeftEdge).geometry()
-    assert (left.x(), left.width()) == (0, RESIZE_MARGIN) and left.height() == height - 2 * RESIZE_CORNER
+    assert (left.x(), left.width()) == (0, margin) and left.height() == height - 2 * corner_size
     right = grip_for(window, Edge.RightEdge).geometry()
-    assert (right.x(), right.width()) == (width - RESIZE_MARGIN, RESIZE_MARGIN)
+    assert (right.x(), right.width()) == (width - margin, margin)
     top = grip_for(window, Edge.TopEdge).geometry()
-    assert (top.y(), top.height()) == (0, RESIZE_MARGIN) and top.width() == width - 2 * RESIZE_CORNER
+    assert (top.y(), top.height()) == (0, margin) and top.width() == width - 2 * corner_size
     bottom = grip_for(window, Edge.BottomEdge).geometry()
-    assert (bottom.y(), bottom.height()) == (height - RESIZE_MARGIN, RESIZE_MARGIN)
+    assert (bottom.y(), bottom.height()) == (height - margin, margin)
     corner = grip_for(window, Edge.RightEdge | Edge.BottomEdge).geometry()
-    assert (corner.x(), corner.y()) == (width - RESIZE_CORNER, height - RESIZE_CORNER)
-    assert corner.size() == QSize(RESIZE_CORNER, RESIZE_CORNER)
+    assert (corner.x(), corner.y()) == (width - corner_size, height - corner_size)
+    assert corner.size() == QSize(corner_size, corner_size)
 
 def test_grips_follow_the_window_size(window):
+    margin, _ = grip_metrics(WINDOW_MARGIN)
     window.resize(800, 600)
     QTest.qWait(100)
-    assert grip_for(window, Edge.RightEdge).geometry().x() == window.width() - RESIZE_MARGIN
-    assert grip_for(window, Edge.BottomEdge).geometry().y() == window.height() - RESIZE_MARGIN
+    assert grip_for(window, Edge.RightEdge).geometry().x() == window.width() - margin
+    assert grip_for(window, Edge.BottomEdge).geometry().y() == window.height() - margin
+
+def test_grip_metrics_reach_beyond_the_margin_and_fall_back_without_it():
+    assert grip_metrics(0) == (RESIZE_MARGIN, RESIZE_CORNER)
+    margin, corner = grip_metrics(WINDOW_MARGIN)
+    assert margin > WINDOW_MARGIN
+    assert corner > RESIZE_CORNER
+
+def test_the_window_is_translucent_and_the_page_sits_inside_the_margin(window):
+    assert window.testAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
+    frame = window.chrome.frame
+    assert frame is window.centralWidget()
+    assert frame.margin == WINDOW_MARGIN
+    body = frame.findChild(QWidget, "WindowBody")
+    assert body.geometry().topLeft() == QPoint(WINDOW_MARGIN, WINDOW_MARGIN)
+    assert body.geometry().size() == QSize(window.width() - 2 * WINDOW_MARGIN, window.height() - 2 * WINDOW_MARGIN)
+
+def test_every_pixel_of_the_transparent_ring_belongs_to_a_grip(window):
+    width, height = window.width(), window.height()
+    points = [
+        (x, y)
+        for x in range(0, width, 7)
+        for y in range(0, height, 7)
+        if x < WINDOW_MARGIN or y < WINDOW_MARGIN or x >= width - WINDOW_MARGIN or y >= height - WINDOW_MARGIN
+    ]
+    assert points
+    for x, y in points:
+        assert window.childAt(QPoint(x, y)) in window.chrome.grips
+
+def test_the_ring_is_transparent_and_the_body_is_opaque(window):
+    frame = window.chrome.frame
+    image = QImage(frame.size(), QImage.Format.Format_ARGB32_Premultiplied)
+    image.fill(Qt.GlobalColor.transparent)
+    frame.render(image, QPoint(0, 0), QRegion(), QWidget.RenderFlag.DrawChildren)
+    edge = image.pixelColor(0, window.height() // 2)
+    inner = image.pixelColor(WINDOW_MARGIN - 1, window.height() // 2)
+    body = image.pixelColor(window.width() // 2, window.height() // 2)
+    assert body.alpha() == 255
+    assert edge.alpha() <= 2
+    if effects_enabled():
+        assert edge.alpha() < inner.alpha() < 255
+    else:
+        assert inner.alpha() == 0
+
+def test_the_margin_goes_away_when_maximized_and_returns_after_restore(window):
+    frame = window.chrome.frame
+    window.showMaximized()
+    assert wait_until(lambda: frame.margin == 0, 3000)
+    body = frame.findChild(QWidget, "WindowBody")
+    assert wait_until(lambda: body.geometry().topLeft() == QPoint(0, 0), 3000)
+    window.showNormal()
+    assert wait_until(lambda: frame.margin == WINDOW_MARGIN, 3000)
+
+def test_without_a_margin_the_window_stays_opaque_and_unwrapped(app):
+    win = MainWindow()
+    chrome = WindowChrome(win, TopBar(), margin=0)
+    body = QWidget()
+    assert chrome.wrap(body) is body
+    assert chrome.frame is None
+    assert chrome.current_margin() == 0
+    win.close()
 
 def test_grips_cover_every_border_pixel_exactly_once_and_nothing_inside():
     size = QSize(300, 200)
