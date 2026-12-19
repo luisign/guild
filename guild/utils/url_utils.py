@@ -1,9 +1,7 @@
 from __future__ import annotations
-
 import ipaddress
 import re
 from urllib.parse import quote_plus, urlsplit
-
 from guild.utils.constants import BLANK_URL, DEFAULT_SEARCH_ENGINE, SEARCH_ENGINES
 
 DEFAULT_SEARCH_URL = SEARCH_ENGINES[DEFAULT_SEARCH_ENGINE]
@@ -11,6 +9,14 @@ DEFAULT_SEARCH_URL = SEARCH_ENGINES[DEFAULT_SEARCH_ENGINE]
 _EXPLICIT_PREFIXES = ("http://", "https://", "file://")
 
 _LABEL_RE = re.compile(r"^[^\W_](?:[\w-]*[^\W_])?$")
+
+SAVEABLE_SCHEMES = ("http", "https", "file")
+
+def is_saveable_url(url: str) -> bool:
+    try:
+        return urlsplit(url).scheme.lower() in SAVEABLE_SCHEMES
+    except ValueError:
+        return False
 
 def build_search_url(query: str, template: str = DEFAULT_SEARCH_URL) -> str:
     return template.replace("{query}", quote_plus(query.strip()))
@@ -36,7 +42,6 @@ def resolve_input(text: str, search_template: str = DEFAULT_SEARCH_URL) -> str |
 
     return build_search_url(text, search_template)
 
-
 def _is_valid_explicit_url(text: str, prefix: str) -> bool:
     if any(ch.isspace() for ch in text):
         return False
@@ -48,7 +53,6 @@ def _is_valid_explicit_url(text: str, prefix: str) -> bool:
     except ValueError:
         return False
     return bool(parts.hostname)
-
 
 def _guess_bare_address(text: str) -> str | None:
     if any(ch.isspace() for ch in text):
@@ -75,14 +79,12 @@ def _guess_bare_address(text: str) -> str | None:
         return "https://" + text
     return None
 
-
 def _is_ip(host: str) -> bool:
     try:
         ipaddress.ip_address(host)
     except ValueError:
         return False
     return True
-
 
 def _is_domain(host: str) -> bool:
     labels = host.split(".")
