@@ -1,5 +1,4 @@
 import random
-
 import pytest
 
 from guild.core import map_layout
@@ -215,7 +214,6 @@ def test_neighbor_by_creation_order_wraps_around():
     graph.activate(c.id)
     assert graph.neighbor_by_creation(1) == a.id
 
-
 def test_neighbor_with_single_page_is_itself():
     graph, (only,) = make(None)
     assert graph.neighbor_by_creation(1) == only.id
@@ -245,3 +243,61 @@ def test_random_operations_keep_invariants(seed):
             graph.update(rng.choice(ids), title="t", url="https://x.com/")
         check_invariants(graph)
         assert len(graph) >= 1
+
+def restored_graph():
+    from guild.core.session import SessionPage
+
+    pages = [
+        SessionPage(4, None, "https://a.com", "A", 10.0, 20.0, 4),
+        SessionPage(9, 4, "https://b.com", "B", 30.0, 40.0, 9),
+        SessionPage(6, 4, "https://c.com", "C", 50.0, 60.0, 6),
+    ]
+    graph = NavigationGraph()
+    return graph, graph.restore(pages, 6)
+
+def test_restore_keeps_ids_structure_positions_and_creation_order():
+    graph, nodes = restored_graph()
+    assert [n.id for n in graph.nodes()] == [4, 6, 9]
+    assert [n.id for n in nodes] == [4, 6, 9]
+    assert graph.get(9).parent_id == 4 and graph.get(4).parent_id is None
+    assert (graph.get(9).x, graph.get(9).y) == (30.0, 40.0)
+    assert (graph.get(6).title, graph.get(6).url) == ("C", "https://c.com")
+    assert [c.id for c in graph.children(4)] == [6, 9]
+    check_invariants(graph)
+
+def test_restore_makes_the_saved_page_active_and_most_recent():
+    graph, _ = restored_graph()
+    assert graph.active_id == 6
+    assert graph.recent_ids == [6, 9, 4]
+    assert not graph.has_unseen
+
+def test_pages_created_after_a_restore_get_fresh_ids_and_free_positions():
+    graph, _ = restored_graph()
+    created = graph.create(parent_id=4)
+    assert created.id == 10 and created.order == 10
+    assert all((created.x, created.y) != (n.x, n.y) for n in graph.nodes() if n.id != created.id)
+    assert not map_layout.overlaps((created.x, created.y), (graph.get(9).x, graph.get(9).y))
+    check_invariants(graph)
+
+def test_closing_pages_after_a_restore_follows_the_usual_rules():
+    graph, _ = restored_graph()
+    result = graph.close(6)
+    assert result.active_id == 4
+    result = graph.close(4)
+    assert result.reparented == (9,)
+    assert graph.get(9).parent_id is None
+    check_invariants(graph)
+
+def test_restore_refuses_a_graph_that_already_has_pages():
+    from guild.core.session import SessionPage
+
+    graph = NavigationGraph()
+    graph.create()
+    with pytest.raises(RuntimeError):
+        graph.restore([SessionPage(1, None, "about:blank", "", 0.0, 0.0, 1)], 1)
+
+def test_restore_rejects_an_unknown_active_page():
+    from guild.core.session import SessionPage
+
+    with pytest.raises(KeyError):
+        NavigationGraph().restore([SessionPage(1, None, "about:blank", "", 0.0, 0.0, 1)], 5)
