@@ -37,6 +37,11 @@ from guild.utils.url_utils import DEFAULT_SEARCH_URL, is_saveable_url, resolve_i
 
 logger = logging.getLogger("guild.window")
 
+PRIVATE_BADGE_TEXT = "Privada"
+PRIVATE_HISTORY_MESSAGE = "Janelas privadas não registram histórico."
+PRIVATE_BOOKMARKS_MESSAGE = "Janelas privadas não têm favoritos."
+PRIVATE_STAR_MESSAGE = "Favoritos não estão disponíveis em janelas privadas"
+
 _SECURITY_BADGES = {
     SECURE: ("", "Conexão segura (HTTPS)"),
     INSECURE: ("Não seguro", "Conexão não segura (HTTP): os dados não são criptografados"),
@@ -64,6 +69,7 @@ class AddressBar(QLineEdit):
 
 class MainWindow(QMainWindow):
     new_window_requested = Signal(object)
+    private_window_requested = Signal()
     closed = Signal(object)
 
     def __init__(
@@ -74,15 +80,18 @@ class MainWindow(QMainWindow):
         start_request: QWebEngineNewWindowRequest | None = None,
         session: SessionSnapshot | None = None,
         storage=None,
+        private: bool = False,
     ):
         super().__init__()
         self._search_template = search_template
         self._loading = False
-        self._storage = storage if storage is not None else NullStorage()
+        self._private = private
+        self._profile = profile
+        self._storage = NullStorage() if private or storage is None else storage
         self._bookmarked = False
 
         self.setWindowFlag(Qt.WindowType.FramelessWindowHint, True)
-        self.setWindowTitle(APP_NAME)
+        self.setWindowTitle(self._base_title())
         self.resize(1200, 800)
 
         self.manager = PageManager(profile, self)
@@ -94,13 +103,24 @@ class MainWindow(QMainWindow):
         if start_request is not None:
             self.manager.open_page(start_request.requestedUrl().toString(), load=False)
             start_request.openIn(self.manager.current_page)
-        elif session is not None and self.manager.restore(session):
+        elif session is not None and not private and self.manager.restore(session):
             if start_url != BLANK_URL:
                 self.manager.open_page(start_url)
         else:
             self.manager.open_page(start_url)
             if start_url == BLANK_URL:
                 QTimer.singleShot(0, self, self.focus_address_bar)
+
+    @property
+    def private(self) -> bool:
+        return self._private
+
+    @property
+    def profile(self) -> QWebEngineProfile | None:
+        return self._profile
+
+    def _base_title(self) -> str:
+        return f"{APP_NAME} (privada)" if self._private else APP_NAME
 
     @property
     def view(self):
@@ -163,6 +183,10 @@ class MainWindow(QMainWindow):
         bar.addWidget(DragArea())
         bar.addWidget(self.address_field, 1)
         bar.addWidget(DragArea())
+        self.private_badge = QLabel(PRIVATE_BADGE_TEXT)
+        self.private_badge.setObjectName("PrivateBadge")
+        self.private_badge.setVisible(self._private)
+        bar.addWidget(self.private_badge, 0, Qt.AlignmentFlag.AlignVCenter)
         bar.addWidget(self.menu_button)
         bar.addSpacing(6)
         self.chrome = WindowChrome(self, self.top_bar)
@@ -187,8 +211,12 @@ class MainWindow(QMainWindow):
         self._body = central
         self.panel_scrim = PanelScrim(central)
         self.panel_scrim.hide()
-        self.history_panel = HistoryPanel(self._storage, central)
-        self.bookmarks_panel = BookmarksPanel(self._storage, central)
+        self.history_panel = HistoryPanel(
+            self._storage, central, PRIVATE_HISTORY_MESSAGE if self._private else None
+        )
+        self.bookmarks_panel = BookmarksPanel(
+            self._storage, central, PRIVATE_BOOKMARKS_MESSAGE if self._private else None
+        )
         self.find_bar = FindBar(central)
         self.content.installEventFilter(self)
 
@@ -201,7 +229,7 @@ class MainWindow(QMainWindow):
             ("Localizar na página\tCtrl+F", self.open_find_bar),
             None,
             ("Nova janela\tCtrl+N", self.open_new_window),
-            ("Nova janela privada\tCtrl+Shift+N", None),
+            ("Nova janela privada\tCtrl+Shift+N", self.open_private_window),
             None,
             ("Configurações\tCtrl+,", None),
         ]
@@ -283,6 +311,7 @@ class MainWindow(QMainWindow):
             "Ctrl+M": self.toggle_map,
             "Ctrl+T": self.new_page,
             "Ctrl+N": self.open_new_window,
+            "Ctrl+Shift+N": self.open_private_window,
             "Ctrl+H": self.toggle_history,
             "Ctrl+Shift+O": self.toggle_bookmarks,
             "Ctrl+D": self.toggle_bookmark,
@@ -305,6 +334,9 @@ class MainWindow(QMainWindow):
 
     def open_new_window(self) -> None:
         self.new_window_requested.emit(None)
+
+    def open_private_window(self) -> None:
+        self.private_window_requested.emit()
 
     def closeEvent(self, event) -> None:
         super().closeEvent(event)
@@ -535,7 +567,9 @@ class MainWindow(QMainWindow):
             self.star_button.setToolTip("Remover dos favoritos (Ctrl+D)")
         else:
             self.star_button.setIcon(icons.icon("star", 18))
-            if not self._storage.persistent:
+            if self._private:
+                self.star_button.setToolTip(PRIVATE_STAR_MESSAGE)
+            elif not self._storage.persistent:
                 self.star_button.setToolTip("Favoritos indisponíveis: o banco de dados não pôde ser aberto")
             else:
                 self.star_button.setToolTip("Adicionar aos favoritos (Ctrl+D)")
@@ -588,7 +622,8 @@ class MainWindow(QMainWindow):
         self._update_star()
 
     def _on_title_changed(self, title: str) -> None:
-        self.setWindowTitle(f"{title} — {APP_NAME}" if title else APP_NAME)
+        base = self._base_title()
+        self.setWindowTitle(f"{title} — {base}" if title else base)
 
     def _on_load_started(self) -> None:
         self._loading = True
