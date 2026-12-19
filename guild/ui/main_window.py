@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from PySide6.QtCore import QEvent, QSize, Qt, QTimer, QUrl, Signal
 from PySide6.QtGui import QColor, QKeySequence, QPalette, QPixmap, QShortcut
-from PySide6.QtWebEngineCore import QWebEnginePage, QWebEngineProfile
+from PySide6.QtWebEngineCore import QWebEngineNewWindowRequest, QWebEnginePage, QWebEngineProfile
 from PySide6.QtWidgets import (
     QApplication,
     QFrame,
@@ -54,11 +54,15 @@ class AddressBar(QLineEdit):
         super().keyPressEvent(event)
 
 class MainWindow(QMainWindow):
+    new_window_requested = Signal(object)
+    closed = Signal(object)
+
     def __init__(
         self,
         start_url: str = BLANK_URL,
         search_template: str = DEFAULT_SEARCH_URL,
         profile: QWebEngineProfile | None = None,
+        start_request: QWebEngineNewWindowRequest | None = None,
     ):
         super().__init__()
         self._search_template = search_template
@@ -72,9 +76,13 @@ class MainWindow(QMainWindow):
         self._connect_signals()
         self._install_shortcuts()
 
-        self.manager.open_page(start_url)
-        if start_url == BLANK_URL:
-            QTimer.singleShot(0, self.focus_address_bar)
+        if start_request is not None:
+            self.manager.open_page(start_request.requestedUrl().toString(), load=False)
+            start_request.openIn(self.manager.current_page)
+        else:
+            self.manager.open_page(start_url)
+            if start_url == BLANK_URL:
+                QTimer.singleShot(0, self.focus_address_bar)
 
     @property
     def view(self):
@@ -164,6 +172,7 @@ class MainWindow(QMainWindow):
             None,
             ("Localizar na página\tCtrl+F", self.open_find_bar),
             None,
+            ("Nova janela\tCtrl+N", self.open_new_window),
             ("Nova janela privada\tCtrl+Shift+N", None),
             None,
             ("Configurações\tCtrl+,", None),
@@ -213,6 +222,7 @@ class MainWindow(QMainWindow):
         manager.load_finished.connect(lambda i, ok: self._if_active(i, self._on_load_finished, ok))
         manager.error_changed.connect(lambda i: self._if_active(i, self._update_security))
         manager.find_finished.connect(lambda i, result: self._if_active(i, self._on_find_finished, result))
+        manager.window_requested.connect(self.new_window_requested)
 
     def _update_map_dot(self) -> None:
         self.map_button.set_unseen(self.manager.graph.has_unseen)
@@ -233,6 +243,7 @@ class MainWindow(QMainWindow):
             "Ctrl+Q": QApplication.quit,
             "Ctrl+M": self.toggle_map,
             "Ctrl+T": self.new_page,
+            "Ctrl+N": self.open_new_window,
             "Ctrl+W": self.close_current_page,
             "Ctrl+Tab": lambda: self.manager.activate_neighbor(1),
             "Ctrl+Shift+Tab": lambda: self.manager.activate_neighbor(-1),
@@ -249,6 +260,14 @@ class MainWindow(QMainWindow):
             return
         self.view.load(QUrl(url))
         self.view.setFocus()
+
+    def open_new_window(self) -> None:
+        self.new_window_requested.emit(None)
+
+    def closeEvent(self, event) -> None:
+        super().closeEvent(event)
+        if event.isAccepted():
+            self.closed.emit(self)
 
     def new_page(self, position: tuple[float, float] | None = None) -> None:
         self.manager.open_page(BLANK_URL, position=position)
