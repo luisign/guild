@@ -1,9 +1,7 @@
 from __future__ import annotations
-
 import logging
 import sqlite3
 from dataclasses import dataclass
-
 from PySide6.QtCore import QModelIndex, QRect, QSize, Qt, Signal
 from PySide6.QtGui import QColor, QFontMetrics, QPainter
 from PySide6.QtWidgets import (
@@ -214,10 +212,12 @@ class ListPanel(GlassFrame):
     panel_width = 460
     panel_height = 440
 
-    def __init__(self, storage, parent=None):
+    def __init__(self, storage, parent=None, unavailable_message: str | None = None):
         super().__init__(parent, radius=14.0)
         self.setObjectName("ListPanel")
         self._storage = storage
+        if unavailable_message is not None:
+            self.unavailable_message = unavailable_message
         self._rows: list[PanelRow] = []
 
         self.heading_label = QLabel(self.heading)
