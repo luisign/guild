@@ -40,6 +40,9 @@ class FakeManager(QObject):
     def mark_all_seen(self) -> None:
         self.graph.mark_all_seen()
 
+    def move_node(self, node_id: int, x: float, y: float) -> None:
+        self.graph.move(node_id, x, y)
+
     def close_page(self, node_id: int) -> None:
         self.graph.close(node_id)
 
