@@ -90,6 +90,10 @@ QToolButton#CloseButton:pressed {{ background: {blend(p['error'], 0.85, '#000000
 
 QGraphicsView#MapView {{ border: none; background: {window_bg}; }}
 
+QLabel#PrivateBadge {{
+    background: {pressed}; color: {p['text']}; border-radius: 9px; padding: 3px 11px; font-size: 12px; font-weight: 600;
+}}
+
 QFrame#AddressField {{
     background: {p['surface']}; border: 1px solid {p['border']}; border-radius: 10px;
 }}
