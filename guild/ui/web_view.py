@@ -26,6 +26,7 @@ class GuildWebView(QWebEngineView):
         link = request.linkUrl()
         if link.isValid() and not link.isEmpty():
             self._page_action(menu, "Abrir link em nova página", WebAction.OpenLinkInNewBackgroundTab)
+            self._page_action(menu, "Abrir link em nova janela", WebAction.OpenLinkInNewWindow)
             self._page_action(menu, "Copiar endereço do link", WebAction.CopyLinkToClipboard)
             menu.addSeparator()
         if request.isContentEditable():
