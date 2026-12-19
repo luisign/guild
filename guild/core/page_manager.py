@@ -1,14 +1,11 @@
 from __future__ import annotations
-
 from dataclasses import dataclass, field
 from functools import partial
-
 from PySide6.QtCore import QObject, QTimer, QUrl, Signal
 from PySide6.QtGui import QIcon
 from PySide6.QtWebEngineCore import QWebEngineNewWindowRequest, QWebEngineProfile
 from PySide6.QtWebEngineWidgets import QWebEngineView
 from PySide6.QtWidgets import QStackedWidget
-
 from guild.core.navigation_graph import NavigationGraph
 from guild.core.session import SessionSnapshot
 from guild.ui.browser_page import BrowserPage
@@ -22,6 +19,7 @@ class _Entry:
     loading: bool = False
     icon: QIcon = field(default_factory=QIcon)
     pending_url: str | None = None
+    restored_url: str | None = None
 
 class PageManager(QObject):
     active_changed = Signal(int, object)
@@ -105,6 +103,13 @@ class PageManager(QObject):
     def is_pending(self, node_id: int) -> bool:
         return self._entries[node_id].pending_url is not None
 
+    def take_restored_url(self, node_id: int) -> str | None:
+        entry = self._entries.get(node_id)
+        if entry is None:
+            return None
+        url, entry.restored_url = entry.restored_url, None
+        return url
+
     def restore(self, snapshot: SessionSnapshot) -> bool:
         if self._entries or not snapshot.pages or snapshot.active_id is None:
             return False
@@ -158,6 +163,7 @@ class PageManager(QObject):
         entry = self._entries[active]
         if entry.pending_url is not None:
             url, entry.pending_url = entry.pending_url, None
+            entry.restored_url = url
             entry.view.load(QUrl(url))
         self.stack.setCurrentWidget(entry.view)
         self.active_changed.emit(active, previous)
