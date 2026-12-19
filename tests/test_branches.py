@@ -121,7 +121,7 @@ def test_context_menu_on_a_link_has_the_new_page_entry(window, tmp_path):
     open_origin(window, tmp_path)
     menu = open_context_menu(window, "plain")
     texts = [a.text() for a in menu.actions() if a.text()]
-    assert texts[:2] == ["Abrir link em nova página", "Copiar endereço do link"]
+    assert texts[:3] == ["Abrir link em nova página", "Abrir link em nova janela", "Copiar endereço do link"]
     assert "Voltar" in texts and "Avançar" in texts and "Recarregar" in texts
     menu.close()
 
