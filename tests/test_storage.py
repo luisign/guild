@@ -1,0 +1,279 @@
+import logging
+import sqlite3
+import pytest
+
+from guild.core import storage as storage_module
+from guild.core.session import SessionPage, SessionSnapshot
+from guild.core.storage import NullStorage, SchemaTooNewError, Storage, open_storage
+
+@pytest.fixture
+def db(tmp_path):
+    store = Storage(tmp_path / "guild.db")
+    yield store
+    store.close()
+
+def raw(path):
+    return sqlite3.connect(path)
+
+def snap(*pages, active=None):
+    return SessionSnapshot(tuple(pages), active if active is not None else pages[0].page_id)
+
+def page(page_id, parent_id=None, url="https://a.com", title="A", x=1.0, y=2.0, order=None):
+    return SessionPage(page_id, parent_id, url, title, x, y, page_id if order is None else order)
+
+def test_a_new_database_has_the_four_tables_and_schema_version_one(db, tmp_path):
+    assert db.schema_version == 1
+    names = {r[0] for r in raw(tmp_path / "guild.db").execute("SELECT name FROM sqlite_master WHERE type='table'")}
+    assert {"visits", "bookmarks", "sessions", "session_pages"} <= names
+
+def test_the_database_uses_wal_and_enforces_foreign_keys(db, tmp_path):
+    assert db._conn.execute("PRAGMA journal_mode").fetchone()[0] == "wal"
+    assert db._conn.execute("PRAGMA foreign_keys").fetchone()[0] == 1
+
+def test_parent_directories_are_created(tmp_path):
+    store = Storage(tmp_path / "a" / "b" / "guild.db")
+    assert (tmp_path / "a" / "b" / "guild.db").exists()
+    store.close()
+
+def test_reopening_keeps_data_and_does_not_migrate_again(tmp_path, monkeypatch):
+    first = Storage(tmp_path / "g.db")
+    first.add_visit("https://a.com", "A")
+    first.close()
+    calls = []
+    monkeypatch.setattr(storage_module, "MIGRATIONS", (lambda conn: calls.append(1),))
+    second = Storage(tmp_path / "g.db")
+    assert calls == []
+    assert [v.url for v in second.visits()] == ["https://a.com"]
+    second.close()
+
+def test_pending_migrations_run_in_order_and_keep_existing_data(tmp_path, monkeypatch):
+    first = Storage(tmp_path / "g.db")
+    first.add_visit("https://a.com", "A")
+    first.close()
+    order = []
+
+    def to_2(conn):
+        order.append(2)
+        conn.execute("ALTER TABLE visits ADD COLUMN note TEXT NOT NULL DEFAULT ''")
+
+    def to_3(conn):
+        order.append(3)
+        conn.execute("CREATE TABLE extra (id INTEGER PRIMARY KEY)")
+
+    monkeypatch.setattr(storage_module, "MIGRATIONS", (storage_module._migrate_to_1, to_2, to_3))
+    store = Storage(tmp_path / "g.db")
+    assert order == [2, 3]
+    assert store.schema_version == 3
+    assert store._conn.execute("SELECT url, note FROM visits").fetchall() == [("https://a.com", "")]
+    store.close()
+
+def test_a_failing_migration_leaves_the_database_untouched(tmp_path, monkeypatch):
+    first = Storage(tmp_path / "g.db")
+    first.add_visit("https://a.com", "A")
+    first.close()
+
+    def broken(conn):
+        conn.execute("CREATE TABLE half_done (id INTEGER)")
+        raise RuntimeError("falhou")
+
+    monkeypatch.setattr(storage_module, "MIGRATIONS", (storage_module._migrate_to_1, broken))
+    with pytest.raises(RuntimeError):
+        Storage(tmp_path / "g.db")
+    connection = raw(tmp_path / "g.db")
+    assert connection.execute("PRAGMA user_version").fetchone()[0] == 1
+    assert connection.execute("SELECT name FROM sqlite_master WHERE name='half_done'").fetchone() is None
+    assert connection.execute("SELECT COUNT(*) FROM visits").fetchone()[0] == 1
+
+def test_a_database_from_a_newer_guild_is_refused_and_left_alone(tmp_path):
+    path = tmp_path / "g.db"
+    connection = raw(path)
+    connection.execute("PRAGMA user_version = 99")
+    connection.execute("CREATE TABLE futuro (x)")
+    connection.commit()
+    connection.close()
+    with pytest.raises(SchemaTooNewError):
+        Storage(path)
+    result = open_storage(path)
+    assert isinstance(result, NullStorage)
+    assert raw(path).execute("PRAGMA user_version").fetchone()[0] == 99
+    assert sorted(p.name for p in tmp_path.iterdir() if not p.name.endswith(("-wal", "-shm"))) == ["g.db"]
+
+def test_any_version_above_the_known_ones_is_refused(tmp_path):
+    path = tmp_path / "g.db"
+    Storage(path).close()
+    for version in (2, 3, 6, 7):
+        connection = raw(path)
+        connection.execute(f"PRAGMA user_version = {version}")
+        connection.commit()
+        connection.close()
+        with pytest.raises(SchemaTooNewError):
+            Storage(path)
+
+def test_visits_come_newest_first_with_ties_broken_by_id(db):
+    db.add_visit("https://a.com", "A", when=100)
+    db.add_visit("https://b.com", "B", when=300)
+    db.add_visit("https://c.com", "C", when=300)
+    db.add_visit("https://d.com", "D", when=200)
+    assert [v.title for v in db.visits()] == ["C", "B", "D", "A"]
+
+def test_visits_respect_the_limit_and_store_the_time(db):
+    for number in range(5):
+        db.add_visit(f"https://{number}.com", str(number), when=number)
+    assert [v.title for v in db.visits(limit=2)] == ["4", "3"]
+    assert db.visits(limit=1)[0].visited_at == 4
+
+def test_visit_time_defaults_to_now(db, monkeypatch):
+    monkeypatch.setattr(storage_module.time, "time", lambda: 1234.9)
+    db.add_visit("https://a.com")
+    assert db.visits()[0].visited_at == 1234
+
+def test_visit_search_matches_title_or_address_ignoring_case(db):
+    db.add_visit("https://example.org/news", "Notícias", when=1)
+    db.add_visit("https://other.com", "Python Docs", when=2)
+    assert [v.title for v in db.visits(query="PYTHON")] == ["Python Docs"]
+    assert [v.title for v in db.visits(query="example.org")] == ["Notícias"]
+    assert db.visits(query="   ") == db.visits()
+    assert db.visits(query="nada") == []
+
+def test_visit_search_treats_wildcards_literally(db):
+    db.add_visit("https://a.com/a_b", "um", when=1)
+    db.add_visit("https://a.com/axb", "dois", when=2)
+    db.add_visit("https://a.com/100%", "tres", when=3)
+    assert [v.title for v in db.visits(query="a_b")] == ["um"]
+    assert [v.title for v in db.visits(query="%")] == ["tres"]
+    assert db.visits(query="\\") == []
+
+def test_delete_one_visit_and_clear_all(db):
+    first = db.add_visit("https://a.com", "A", when=1)
+    db.add_visit("https://b.com", "B", when=2)
+    assert db.delete_visit(first) is True
+    assert db.delete_visit(first) is False
+    assert [v.title for v in db.visits()] == ["B"]
+    assert db.clear_visits() == 1
+    assert db.visits() == []
+    assert db.clear_visits() == 0
+
+def test_adding_a_bookmark_twice_updates_the_title_and_keeps_one_row(db):
+    first = db.add_bookmark("https://a.com", "A", when=10)
+    again = db.add_bookmark("https://a.com", "Novo título", when=99)
+    assert again.id == first.id
+    assert again.created_at == 10
+    assert again.title == "Novo título"
+    assert len(db.bookmarks()) == 1
+
+def test_bookmark_queries(db):
+    db.add_bookmark("https://a.com", "Alpha", when=1)
+    db.add_bookmark("https://b.com", "Beta", when=2)
+    assert [b.title for b in db.bookmarks()] == ["Beta", "Alpha"]
+    assert [b.title for b in db.bookmarks(query="alph")] == ["Alpha"]
+    assert [b.title for b in db.bookmarks(query="b.com")] == ["Beta"]
+    assert db.is_bookmarked("https://a.com") and not db.is_bookmarked("https://z.com")
+    assert db.remove_bookmark("https://a.com") is True
+    assert db.remove_bookmark("https://a.com") is False
+    assert not db.is_bookmarked("https://a.com")
+
+def test_visits_and_bookmarks_are_independent(db):
+    db.add_bookmark("https://a.com", "A")
+    db.add_visit("https://a.com", "A")
+    db.clear_visits()
+    assert db.is_bookmarked("https://a.com")
+
+def test_session_round_trip(db):
+    saved = snap(page(1, None, "https://a.com", "A", 1.5, -2.5), page(2, 1, "https://b.com", "B", 10.0, 20.0), active=2)
+    db.save_session(saved)
+    assert db.load_session() == saved
+
+def test_no_session_until_one_is_saved(db):
+    assert db.load_session() is None
+
+def test_saving_again_replaces_the_previous_session(db):
+    db.save_session(snap(page(1), page(2, 1), page(3, 1), active=3))
+    newer = snap(page(2, None, "https://c.com", "C"), active=2)
+    db.save_session(newer)
+    assert db.load_session() == newer
+    assert db._conn.execute("SELECT COUNT(*) FROM session_pages").fetchone()[0] == 1
+
+def test_clear_session_removes_the_pages_too(db):
+    db.save_session(snap(page(1), page(2, 1)))
+    db.clear_session()
+    assert db.load_session() is None
+    assert db._conn.execute("SELECT COUNT(*) FROM session_pages").fetchone()[0] == 0
+
+def test_a_failed_save_keeps_the_previous_session(db):
+    good = snap(page(1, None, "https://a.com", "A"), page(2, 1, "https://b.com", "B"), active=2)
+    db.save_session(good)
+    broken = SessionSnapshot((page(7), page(7, None, "https://dup.com")), 7)
+    with pytest.raises(sqlite3.IntegrityError):
+        db.save_session(broken)
+    assert db.load_session() == good
+    db.save_session(good)
+
+def test_not_a_number_coordinates_are_stored_as_zero(db):
+    db.save_session(snap(page(1, x=float("nan"), y=float("inf"))))
+    loaded = db.load_session().pages[0]
+    assert (loaded.x, loaded.y) == (0.0, 0.0)
+
+def test_loading_repairs_rows_that_were_edited_outside_guild(db, tmp_path):
+    db.save_session(snap(page(1), page(2, 1)))
+    outside = raw(tmp_path / "guild.db")
+    outside.execute("UPDATE session_pages SET url = 'javascript:alert(1)', parent_id = 42 WHERE page_id = 2")
+    outside.execute("UPDATE sessions SET active_page_id = 77")
+    outside.commit()
+    outside.close()
+    loaded = db.load_session()
+    assert loaded.pages[1].url == "about:blank"
+    assert loaded.pages[1].parent_id is None
+    assert loaded.active_id == 1
+
+def test_a_session_saved_by_one_connection_is_read_by_another(tmp_path):
+    first = Storage(tmp_path / "g.db")
+    saved = snap(page(1), page(2, 1), active=2)
+    first.save_session(saved)
+    first.close()
+    second = Storage(tmp_path / "g.db")
+    assert second.load_session() == saved
+    second.close()
+
+def test_the_null_storage_has_the_same_methods_and_stores_nothing():
+    def public(cls):
+        return {n for n in dir(cls) if not n.startswith("_")}
+
+    assert public(NullStorage) == public(Storage)
+    null = NullStorage()
+    assert null.persistent is False and Storage(":memory:").persistent is True
+    null.save_session(snap(page(1)))
+    assert null.load_session() is None
+    assert null.add_visit("https://a.com", "A") == 0 and null.visits() == []
+    assert null.delete_visit(1) is False and null.clear_visits() == 0
+    bookmark = null.add_bookmark("https://a.com", "A")
+    assert (bookmark.url, bookmark.title) == ("https://a.com", "A")
+    assert null.bookmarks() == [] and not null.is_bookmarked("https://a.com") and null.remove_bookmark("x") is False
+    null.clear_session()
+    null.close()
+
+def test_a_corrupt_file_is_set_aside_and_replaced(tmp_path, caplog):
+    path = tmp_path / "guild.db"
+    path.write_bytes(b"isto nao e um banco de dados " * 40)
+    with caplog.at_level(logging.WARNING, logger="guild.storage"):
+        store = open_storage(path)
+    assert isinstance(store, Storage)
+    store.add_visit("https://a.com", "A")
+    assert [v.url for v in store.visits()] == ["https://a.com"]
+    aside = [p for p in tmp_path.iterdir() if ".corrompido-" in p.name]
+    assert len(aside) == 1 and aside[0].read_bytes().startswith(b"isto nao e")
+    assert "ilegível" in caplog.text
+    store.close()
+
+def test_an_unopenable_path_falls_back_to_null_storage_without_moving_anything(tmp_path, caplog):
+    folder = tmp_path / "guild.db"
+    folder.mkdir()
+    with caplog.at_level(logging.WARNING, logger="guild.storage"):
+        store = open_storage(folder)
+    assert isinstance(store, NullStorage)
+    assert folder.is_dir() and [p.name for p in tmp_path.iterdir()] == ["guild.db"]
+    assert caplog.text
+
+def test_a_parent_that_is_a_file_falls_back_to_null_storage(tmp_path):
+    blocker = tmp_path / "arquivo"
+    blocker.write_text("x")
+    assert isinstance(open_storage(blocker / "guild.db"), NullStorage)

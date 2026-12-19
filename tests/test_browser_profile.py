@@ -1,0 +1,35 @@
+import pytest
+
+pytest.importorskip("PySide6.QtWebEngineWidgets")
+
+from PySide6.QtWebEngineCore import QWebEngineProfile
+
+from guild.core import paths
+from guild.ui.browser_profile import PROFILE_NAME, create_normal_profile
+
+@pytest.fixture
+def xdg(tmp_path, monkeypatch):
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
+    return tmp_path
+
+def test_the_normal_profile_is_persistent_and_uses_the_xdg_folders(app, xdg):
+    profile = create_normal_profile()
+    try:
+        assert not profile.isOffTheRecord()
+        assert profile.storageName() == PROFILE_NAME == "guild"
+        assert profile.persistentStoragePath() == str(xdg / "data" / "guild" / "profile")
+        assert profile.cachePath() == str(xdg / "cache" / "guild" / "http")
+        assert profile.persistentCookiesPolicy() == QWebEngineProfile.PersistentCookiesPolicy.ForcePersistentCookies
+        assert profile.httpCacheType() == QWebEngineProfile.HttpCacheType.DiskHttpCache
+    finally:
+        profile.deleteLater()
+
+def test_creating_the_profile_creates_the_folders(app, xdg):
+    assert not (xdg / "data").exists()
+    profile = create_normal_profile()
+    try:
+        assert paths.profile_storage_dir().is_dir() and paths.profile_cache_dir().is_dir()
+    finally:
+        profile.deleteLater()
