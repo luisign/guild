@@ -6,11 +6,13 @@ from guild.utils.url_utils import resolve_input
 def main() -> int:
     from PySide6.QtWidgets import QApplication
 
+    from guild.ui.app_identity import apply_identity
     from guild.ui.window_manager import WindowManager
 
     app = QApplication(sys.argv)
     app.setApplicationName(APP_NAME)
     app.setOrganizationName(APP_NAME)
+    apply_identity(app)
 
     start_url = BLANK_URL
     if len(sys.argv) > 1:
