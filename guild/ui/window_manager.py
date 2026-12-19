@@ -7,6 +7,7 @@ from PySide6.QtWebEngineCore import QWebEngineNewWindowRequest, QWebEngineProfil
 from guild.core.session import SessionSnapshot
 from guild.core.session_recorder import SAVE_DELAY_MS, SessionRecorder
 from guild.core.storage import NullStorage
+from guild.ui.browser_profile import create_private_profile
 from guild.ui.main_window import MainWindow
 from guild.utils.constants import BLANK_URL
 from guild.utils.url_utils import DEFAULT_SEARCH_URL
@@ -35,6 +36,7 @@ class WindowManager(QObject):
         self._main: MainWindow | None = None
         self._main_assigned = False
         self._recorder: SessionRecorder | None = None
+        self._private_users: dict[QWebEngineProfile, set[MainWindow]] = {}
 
     @property
     def windows(self) -> list[MainWindow]:
@@ -73,22 +75,52 @@ class WindowManager(QObject):
             session=session,
             storage=self._storage,
         )
-        window.new_window_requested.connect(partial(self._on_new_window_requested, window))
-        window.closed.connect(self._on_closed)
-        self._windows.append(window)
+        self._register(window)
         if is_main:
             self._main_assigned = True
             self._main = window
             if self._storage.persistent:
                 self._recorder = SessionRecorder(window.manager, self._storage, self._save_delay_ms, self)
                 self._recorder.touch()
+        self._present(window, source)
+        return window
+
+    def open_private_window(
+        self,
+        start_url: str = BLANK_URL,
+        request: QWebEngineNewWindowRequest | None = None,
+        source: MainWindow | None = None,
+    ) -> MainWindow:
+        if request is not None and source is not None and source.private:
+            profile = source.profile
+        else:
+            profile = create_private_profile(self)
+        window = MainWindow(
+            start_url=start_url,
+            search_template=self._search_template,
+            profile=profile,
+            start_request=request,
+            private=True,
+        )
+        self._private_users.setdefault(profile, set()).add(window)
+        self._register(window)
+        self._present(window, source)
+        return window
+
+    def _register(self, window: MainWindow) -> None:
+        window.new_window_requested.connect(partial(self._on_new_window_requested, window))
+        window.private_window_requested.connect(partial(self._on_private_window_requested, window))
+        window.closed.connect(self._on_closed)
+        self._windows.append(window)
+
+    @staticmethod
+    def _present(window: MainWindow, source: MainWindow | None) -> None:
         if source is not None and not (source.isMaximized() or source.isFullScreen()):
             window.resize(source.size())
             window.move(source.pos() + CASCADE_OFFSET)
         window.show()
         window.raise_()
         window.activateWindow()
-        return window
 
     def flush_session(self) -> None:
         if self._recorder is not None:
@@ -102,7 +134,13 @@ class WindowManager(QObject):
         QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
 
     def _on_new_window_requested(self, source: MainWindow, request) -> None:
-        self.open_window(request=request, source=source)
+        if request is not None and source.private:
+            self.open_private_window(request=request, source=source)
+        else:
+            self.open_window(request=request, source=source)
+
+    def _on_private_window_requested(self, source: MainWindow) -> None:
+        self.open_private_window(source=source)
 
     def _on_closed(self, window: MainWindow) -> None:
         if window is self._main:
@@ -120,4 +158,17 @@ class WindowManager(QObject):
         if window not in self._windows:
             return
         self._windows.remove(window)
+        profile = window.profile if window.private else None
         window.deleteLater()
+        if profile is not None:
+            self._release_private_profile(window, profile)
+
+    def _release_private_profile(self, window: MainWindow, profile: QWebEngineProfile) -> None:
+        users = self._private_users.get(profile)
+        if users is None:
+            return
+        users.discard(window)
+        if users:
+            return
+        del self._private_users[profile]
+        window.destroyed.connect(profile.deleteLater)
