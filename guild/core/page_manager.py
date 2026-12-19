@@ -7,6 +7,7 @@ from PySide6.QtWebEngineCore import QWebEngineNewWindowRequest, QWebEngineProfil
 from PySide6.QtWebEngineWidgets import QWebEngineView
 from PySide6.QtWidgets import QStackedWidget
 from guild.core.navigation_graph import NavigationGraph
+from guild.core.permissions import PermissionQueue
 from guild.core.session import SessionSnapshot
 from guild.ui.browser_page import BrowserPage
 from guild.ui.web_view import GuildWebView
@@ -43,6 +44,7 @@ class PageManager(QObject):
         super().__init__(parent)
         self._profile = profile
         self.graph = NavigationGraph()
+        self.permissions = PermissionQueue(self)
         self.stack = QStackedWidget()
         self._entries: dict[int, _Entry] = {}
 
@@ -140,6 +142,7 @@ class PageManager(QObject):
             return
         previous = self.graph.active_id
         entry = self._entries.pop(node_id)
+        self.permissions.drop(node_id)
         result = self.graph.close(node_id)
 
         if result.new_page is not None:
@@ -184,6 +187,7 @@ class PageManager(QObject):
         page.error_changed.connect(partial(self._on_error_changed, node_id))
         page.findTextFinished.connect(partial(self._on_find_finished, node_id))
         page.new_window_blocked.connect(self.popup_blocked)
+        page.permissionRequested.connect(partial(self._on_permission_requested, node_id))
         page.child_requested.connect(partial(self._on_child_requested, node_id))
         page.windowCloseRequested.connect(
             lambda i=node_id: QTimer.singleShot(0, self, partial(self.close_page, i))
@@ -224,9 +228,16 @@ class PageManager(QObject):
             self._entries[node_id].icon = icon
             self.icon_changed.emit(node_id)
 
+    def _on_permission_requested(self, node_id: int, permission) -> None:
+        if node_id in self._entries:
+            self.permissions.add(node_id, permission)
+        else:
+            permission.deny()
+
     def _on_load_started(self, node_id: int) -> None:
         if node_id in self._entries:
             self._entries[node_id].loading = True
+            self.permissions.drop(node_id)
             self.load_started.emit(node_id)
 
     def _on_load_finished(self, node_id: int, ok: bool) -> None:
