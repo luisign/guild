@@ -5,7 +5,7 @@ from functools import partial
 
 from PySide6.QtCore import QObject, QTimer, QUrl, Signal
 from PySide6.QtGui import QIcon
-from PySide6.QtWebEngineCore import QWebEngineProfile
+from PySide6.QtWebEngineCore import QWebEngineNewWindowRequest, QWebEngineProfile
 from PySide6.QtWebEngineWidgets import QWebEngineView
 from PySide6.QtWidgets import QStackedWidget
 
@@ -36,6 +36,7 @@ class PageManager(QObject):
     error_changed = Signal(int)
     find_finished = Signal(int, object)
     popup_blocked = Signal(QUrl)
+    window_requested = Signal(object)
 
     def __init__(self, profile: QWebEngineProfile | None = None, parent: QObject | None = None):
         super().__init__(parent)
@@ -159,6 +160,9 @@ class PageManager(QObject):
 
     def _on_child_requested(self, parent_id: int, request, background: bool) -> None:
         if parent_id not in self._entries:
+            return
+        if request.destination() == QWebEngineNewWindowRequest.DestinationType.InNewWindow:
+            self.window_requested.emit(request)
             return
         child_id = self.open_page(
             url=request.requestedUrl().toString(),
