@@ -1,7 +1,6 @@
 import logging
 import sqlite3
 import pytest
-
 from guild.core import storage as storage_module
 from guild.core.session import SessionPage, SessionSnapshot
 from guild.core.storage import NullStorage, SchemaTooNewError, Storage, open_storage
@@ -245,6 +244,7 @@ def test_the_null_storage_has_the_same_methods_and_stores_nothing():
     assert null.load_session() is None
     assert null.add_visit("https://a.com", "A") == 0 and null.visits() == []
     assert null.delete_visit(1) is False and null.clear_visits() == 0
+    assert null.update_visit_title(1, "x") is False
     bookmark = null.add_bookmark("https://a.com", "A")
     assert (bookmark.url, bookmark.title) == ("https://a.com", "A")
     assert null.bookmarks() == [] and not null.is_bookmarked("https://a.com") and null.remove_bookmark("x") is False
@@ -277,3 +277,21 @@ def test_a_parent_that_is_a_file_falls_back_to_null_storage(tmp_path):
     blocker = tmp_path / "arquivo"
     blocker.write_text("x")
     assert isinstance(open_storage(blocker / "guild.db"), NullStorage)
+
+def test_updating_a_visit_title_changes_only_that_visit(db):
+    first = db.add_visit("https://a.com", "Antes", when=100)
+    second = db.add_visit("https://b.com", "Outra", when=200)
+    assert db.update_visit_title(first, "Depois") is True
+    titles = {v.id: v.title for v in db.visits()}
+    assert titles == {first: "Depois", second: "Outra"}
+
+def test_updating_an_unknown_visit_changes_nothing(db):
+    db.add_visit("https://a.com", "A", when=100)
+    assert db.update_visit_title(999, "x") is False
+    assert [v.title for v in db.visits()] == ["A"]
+
+def test_updating_a_visit_title_does_not_touch_time_or_address(db):
+    visit = db.add_visit("https://a.com", "A", when=123)
+    db.update_visit_title(visit, "B")
+    stored = db.visits()[0]
+    assert (stored.url, stored.visited_at, stored.title) == ("https://a.com", 123, "B")
