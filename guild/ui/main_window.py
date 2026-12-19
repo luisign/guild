@@ -162,8 +162,10 @@ class MainWindow(QMainWindow):
         layout.addWidget(self.content, 1)
 
         central = QWidget()
+        central.setObjectName("WindowBody")
+        central.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
         central.setLayout(layout)
-        self.setCentralWidget(central)
+        self.setCentralWidget(self.chrome.wrap(central))
 
         self.find_bar = FindBar(central)
         self.manager.stack.installEventFilter(self)
