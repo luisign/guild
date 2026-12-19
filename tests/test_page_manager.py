@@ -1,6 +1,5 @@
 import http.server
 import threading
-
 import pytest
 
 pytest.importorskip("PySide6.QtWebEngineWidgets")
@@ -302,3 +301,92 @@ def test_off_the_record_profile_with_many_pages_is_released_in_order(app, tmp_pa
     finally:
         qInstallMessageHandler(previous)
     assert not [m for m in messages if "Release of profile" in m]
+
+def snapshot_of_three(tmp_path):
+    from guild.core.session import SessionPage, SessionSnapshot
+
+    urls = {n: make_page(tmp_path, f"{n}.html", f"Pagina {n}") for n in ("a", "b", "c")}
+    pages = (
+        SessionPage(1, None, urls["a"], "Pagina a", 0.0, 0.0, 1),
+        SessionPage(2, 1, urls["b"], "Pagina b", 260.0, 0.0, 2),
+        SessionPage(3, 1, urls["c"], "Pagina c", 260.0, 110.0, 3),
+    )
+    return SessionSnapshot(pages, 2), urls
+
+def test_restore_recreates_every_node_but_loads_only_the_active_page(window, tmp_path):
+    snapshot, urls = snapshot_of_three(tmp_path)
+    fresh = MainWindow(session=snapshot)
+    show_and_settle(fresh)
+    try:
+        fm = fresh.manager
+        assert [n.id for n in fm.graph.nodes()] == [1, 2, 3]
+        assert fm.current_id == 2
+        assert [fm.is_pending(i) for i in (1, 2, 3)] == [True, False, True]
+        assert wait_until(lambda: fresh.page.title() == "Pagina b")
+        assert fm.view_of(1).url().isEmpty() and fm.view_of(3).url().isEmpty()
+        assert fm.graph.get(1).title == "Pagina a"
+        assert fm.stack.count() == 3 and fm.stack.currentWidget() is fm.view_of(2)
+    finally:
+        fresh.close()
+
+def test_activating_a_restored_page_loads_it_once(window, tmp_path):
+    snapshot, urls = snapshot_of_three(tmp_path)
+    fresh = MainWindow(session=snapshot)
+    show_and_settle(fresh)
+    try:
+        fm = fresh.manager
+        assert wait_until(lambda: fresh.page.title() == "Pagina b")
+        started = []
+        fm.load_started.connect(started.append)
+        fm.activate(3)
+        assert not fm.is_pending(3)
+        assert wait_until(lambda: fm.page_of(3).title() == "Pagina c")
+        fm.activate(2)
+        fm.activate(3)
+        QTest.qWait(200)
+        assert started == [3]
+        assert fresh.address.text() == urls["c"]
+    finally:
+        fresh.close()
+
+def test_restore_announces_pages_in_creation_order_and_the_active_one_once(window, tmp_path):
+    from guild.core.page_manager import PageManager
+
+    snapshot, _ = snapshot_of_three(tmp_path)
+    manager = PageManager()
+    opened, active = [], []
+    manager.page_opened.connect(opened.append)
+    manager.active_changed.connect(lambda current, previous: active.append((current, previous)))
+    assert manager.restore(snapshot) is True
+    assert opened == [1, 2, 3]
+    assert active == [(2, None)]
+
+def test_restore_only_works_on_an_empty_manager_with_pages(window, tmp_path):
+    from guild.core.session import SessionSnapshot
+
+    snapshot, _ = snapshot_of_three(tmp_path)
+    assert window.manager.restore(snapshot) is False
+    assert len(graph(window)) == 1
+    from guild.core.page_manager import PageManager
+
+    assert PageManager().restore(SessionSnapshot((), None)) is False
+
+def test_closing_a_page_that_was_never_loaded_works(window, tmp_path):
+    snapshot, _ = snapshot_of_three(tmp_path)
+    fresh = MainWindow(session=snapshot)
+    show_and_settle(fresh)
+    try:
+        fresh.manager.close_page(1)
+        assert [n.id for n in fresh.manager.graph.nodes()] == [2, 3]
+        assert [n.parent_id for n in fresh.manager.graph.nodes()] == [None, None]
+        assert fresh.manager.stack.count() == 2
+    finally:
+        fresh.close()
+
+def test_move_node_updates_the_graph_and_announces_it(window):
+    moved = []
+    window.manager.node_moved.connect(moved.append)
+    node_id = window.manager.current_id
+    window.manager.move_node(node_id, 42.0, -7.5)
+    assert (graph(window).get(node_id).x, graph(window).get(node_id).y) == (42.0, -7.5)
+    assert moved == [node_id]
