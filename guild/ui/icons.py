@@ -17,6 +17,12 @@ _PATHS = {
         '<circle cx="12" cy="12" r="1.5" fill="currentColor"/>'
         '<circle cx="18.5" cy="12" r="1.5" fill="currentColor"/>'
     ),
+    "minimize": '<path d="M6 12h12"/>',
+    "maximize": '<rect x="6" y="6" width="12" height="12" rx="1.8"/>',
+    "restore": (
+        '<rect x="5" y="8.5" width="10.5" height="10.5" rx="1.8"/>'
+        '<path d="M8.5 8.5V6.8A1.8 1.8 0 0 1 10.3 5H17.2A1.8 1.8 0 0 1 19 6.8V13.7A1.8 1.8 0 0 1 17.2 15.5H15.5"/>'
+    ),
     "up": '<path d="M6 14.5l6-6 6 6"/>',
     "down": '<path d="M6 9.5l6 6 6-6"/>',
     "close": '<path d="M7 7l10 10"/><path d="M17 7L7 17"/>',
