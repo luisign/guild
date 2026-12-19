@@ -390,3 +390,24 @@ def test_move_node_updates_the_graph_and_announces_it(window):
     window.manager.move_node(node_id, 42.0, -7.5)
     assert (graph(window).get(node_id).x, graph(window).get(node_id).y) == (42.0, -7.5)
     assert moved == [node_id]
+
+def test_a_restored_page_reports_its_restored_address_exactly_once(window, tmp_path):
+    snapshot, urls = snapshot_of_three(tmp_path)
+    fresh = MainWindow(session=snapshot)
+    show_and_settle(fresh)
+    try:
+        fm = fresh.manager
+        assert fm.take_restored_url(2) == urls["b"]
+        assert fm.take_restored_url(2) is None
+        assert fm.take_restored_url(3) is None
+        fm.activate(3)
+        assert fm.take_restored_url(3) == urls["c"]
+        assert fm.take_restored_url(3) is None
+    finally:
+        fresh.close()
+
+def test_ordinary_pages_have_no_restored_address(window, tmp_path):
+    window.navigate(make_page(tmp_path, "r.html", "R"))
+    assert wait_until(lambda: window.page.title() == "R")
+    assert window.manager.take_restored_url(window.manager.current_id) is None
+    assert window.manager.take_restored_url(12345) is None
