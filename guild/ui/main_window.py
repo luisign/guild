@@ -21,9 +21,9 @@ from guild.core.page_manager import PageManager
 from guild.ui.browser_page import ERROR_CERTIFICATE, ERROR_NETWORK
 from guild.ui import icons, theme
 from guild.ui.find_bar import FindBar
-from guild.ui.glass import GlassFrame
 from guild.ui.map_button import MapButton
 from guild.ui.map_view import MapView
+from guild.ui.window_chrome import DragArea, TopBar, WindowChrome
 from guild.utils.constants import APP_NAME, BLANK_URL
 from guild.utils.security import ERROR, INSECURE, NEUTRAL, SECURE, security_state
 from guild.utils.url_utils import DEFAULT_SEARCH_URL, resolve_input
@@ -68,6 +68,7 @@ class MainWindow(QMainWindow):
         self._search_template = search_template
         self._loading = False
 
+        self.setWindowFlag(Qt.WindowType.FramelessWindowHint, True)
         self.setWindowTitle(APP_NAME)
         self.resize(1200, 800)
 
@@ -133,7 +134,7 @@ class MainWindow(QMainWindow):
         self.menu_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
         self.menu_button.setMenu(self._build_menu())
 
-        self.top_bar = GlassFrame(radius=14.0)
+        self.top_bar = TopBar(radius=14.0)
         self.top_bar.setObjectName("TopBar")
         bar = QHBoxLayout(self.top_bar)
         bar.setContentsMargins(8, 6, 8, 6)
@@ -142,10 +143,13 @@ class MainWindow(QMainWindow):
         bar.addWidget(self.forward_button)
         bar.addWidget(self.reload_button)
         bar.addWidget(self.map_button)
-        bar.addSpacing(6)
+        bar.addWidget(DragArea())
         bar.addWidget(self.address_field, 1)
-        bar.addSpacing(2)
+        bar.addWidget(DragArea())
         bar.addWidget(self.menu_button)
+        bar.addSpacing(6)
+        self.chrome = WindowChrome(self, self.top_bar)
+        bar.addWidget(self.chrome.controls)
 
         layout = QVBoxLayout()
         layout.setContentsMargins(2, 2, 2, 0)
@@ -268,6 +272,19 @@ class MainWindow(QMainWindow):
         super().closeEvent(event)
         if event.isAccepted():
             self.closed.emit(self)
+
+    def resizeEvent(self, event) -> None:
+        super().resizeEvent(event)
+        self.chrome.layout_grips()
+
+    def showEvent(self, event) -> None:
+        super().showEvent(event)
+        self.chrome.layout_grips()
+
+    def changeEvent(self, event) -> None:
+        super().changeEvent(event)
+        if event.type() == QEvent.Type.WindowStateChange and hasattr(self, "chrome"):
+            self.chrome.sync()
 
     def new_page(self, position: tuple[float, float] | None = None) -> None:
         self.manager.open_page(BLANK_URL, position=position)
