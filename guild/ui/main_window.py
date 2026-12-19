@@ -1,5 +1,6 @@
 from __future__ import annotations
-
+import logging
+import sqlite3
 from PySide6.QtCore import QEvent, QSize, Qt, QTimer, QUrl, Signal
 from PySide6.QtGui import QColor, QKeySequence, QPalette, QPixmap, QShortcut
 from PySide6.QtWebEngineCore import QWebEngineNewWindowRequest, QWebEnginePage, QWebEngineProfile
@@ -17,17 +18,24 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from guild.core.history_recorder import HistoryRecorder
 from guild.core.page_manager import PageManager
 from guild.core.session import SessionSnapshot
+from guild.core.storage import NullStorage
 from guild.ui.browser_page import ERROR_CERTIFICATE, ERROR_NETWORK
 from guild.ui import icons, theme
+from guild.ui.bookmarks_panel import BookmarksPanel
 from guild.ui.find_bar import FindBar
+from guild.ui.history_panel import HistoryPanel
+from guild.ui.list_panel import PanelScrim
 from guild.ui.map_button import MapButton
 from guild.ui.map_view import MapView
 from guild.ui.window_chrome import DragArea, TopBar, WindowChrome
 from guild.utils.constants import APP_NAME, BLANK_URL
 from guild.utils.security import ERROR, INSECURE, NEUTRAL, SECURE, security_state
-from guild.utils.url_utils import DEFAULT_SEARCH_URL, resolve_input
+from guild.utils.url_utils import DEFAULT_SEARCH_URL, is_saveable_url, resolve_input
+
+logger = logging.getLogger("guild.window")
 
 _SECURITY_BADGES = {
     SECURE: ("", "Conexão segura (HTTPS)"),
@@ -65,10 +73,13 @@ class MainWindow(QMainWindow):
         profile: QWebEngineProfile | None = None,
         start_request: QWebEngineNewWindowRequest | None = None,
         session: SessionSnapshot | None = None,
+        storage=None,
     ):
         super().__init__()
         self._search_template = search_template
         self._loading = False
+        self._storage = storage if storage is not None else NullStorage()
+        self._bookmarked = False
 
         self.setWindowFlag(Qt.WindowType.FramelessWindowHint, True)
         self.setWindowTitle(APP_NAME)
@@ -78,6 +89,7 @@ class MainWindow(QMainWindow):
         self._build_ui()
         self._connect_signals()
         self._install_shortcuts()
+        self.history_recorder = HistoryRecorder(self.manager, self._storage, self) if self._storage.persistent else None
 
         if start_request is not None:
             self.manager.open_page(start_request.requestedUrl().toString(), load=False)
@@ -123,7 +135,7 @@ class MainWindow(QMainWindow):
         palette.setColor(QPalette.ColorRole.PlaceholderText, QColor(theme.PALETTE["text_secondary"]))
         self.address.setPalette(palette)
 
-        self.star_button = self._make_button("star", "Adicionar aos favoritos (em breve)", size=18)
+        self.star_button = self._make_button("star", "Adicionar aos favoritos (Ctrl+D)", size=18)
 
         self.address_field = QFrame()
         self.address_field.setObjectName("AddressField")
@@ -172,14 +184,19 @@ class MainWindow(QMainWindow):
         central.setLayout(layout)
         self.setCentralWidget(self.chrome.wrap(central))
 
+        self._body = central
+        self.panel_scrim = PanelScrim(central)
+        self.panel_scrim.hide()
+        self.history_panel = HistoryPanel(self._storage, central)
+        self.bookmarks_panel = BookmarksPanel(self._storage, central)
         self.find_bar = FindBar(central)
-        self.manager.stack.installEventFilter(self)
+        self.content.installEventFilter(self)
 
     def _build_menu(self) -> QMenu:
         menu = QMenu(self)
         entries = [
-            ("Histórico\tCtrl+H", None),
-            ("Favoritos\tCtrl+Shift+O", None),
+            ("Histórico\tCtrl+H", self._deferred(self.open_history)),
+            ("Favoritos\tCtrl+Shift+O", self._deferred(self.open_bookmarks)),
             None,
             ("Localizar na página\tCtrl+F", self.open_find_bar),
             None,
@@ -199,6 +216,9 @@ class MainWindow(QMainWindow):
             else:
                 action.triggered.connect(slot)
         return menu
+
+    def _deferred(self, slot):
+        return lambda: QTimer.singleShot(0, self, slot)
 
     @staticmethod
     def _make_button(icon_name: str, tooltip: str, size: int = 20) -> QToolButton:
@@ -223,6 +243,14 @@ class MainWindow(QMainWindow):
 
         self.find_bar.find_requested.connect(self._find)
         self.find_bar.closed.connect(self._on_find_closed)
+
+        self.star_button.clicked.connect(self.toggle_bookmark)
+        self.panel_scrim.pressed.connect(self.dismiss_panels)
+        for panel in (self.history_panel, self.bookmarks_panel):
+            panel.open_requested.connect(self._open_from_panel)
+            panel.close_requested.connect(self.dismiss_panels)
+            panel.closed.connect(self._on_panel_closed)
+        self.bookmarks_panel.removed.connect(self._update_star)
 
         manager = self.manager
         manager.active_changed.connect(self._on_active_changed)
@@ -255,6 +283,9 @@ class MainWindow(QMainWindow):
             "Ctrl+M": self.toggle_map,
             "Ctrl+T": self.new_page,
             "Ctrl+N": self.open_new_window,
+            "Ctrl+H": self.toggle_history,
+            "Ctrl+Shift+O": self.toggle_bookmarks,
+            "Ctrl+D": self.toggle_bookmark,
             "Ctrl+W": self.close_current_page,
             "Ctrl+Tab": lambda: self.manager.activate_neighbor(1),
             "Ctrl+Shift+Tab": lambda: self.manager.activate_neighbor(-1),
@@ -292,6 +323,8 @@ class MainWindow(QMainWindow):
         super().changeEvent(event)
         if event.type() == QEvent.Type.WindowStateChange and hasattr(self, "chrome"):
             self.chrome.sync()
+        if event.type() == QEvent.Type.ActivationChange and hasattr(self, "star_button") and self.isActiveWindow():
+            self._update_star()
 
     def new_page(self, position: tuple[float, float] | None = None) -> None:
         self.manager.open_page(BLANK_URL, position=position)
@@ -318,6 +351,7 @@ class MainWindow(QMainWindow):
         if self.in_map_mode:
             return
         self.find_bar.close_bar()
+        self.close_panels()
         self.content.setCurrentWidget(self.map_view)
         self.map_view.open()
         self.map_button.setChecked(True)
@@ -341,6 +375,7 @@ class MainWindow(QMainWindow):
             getattr(self.view, name)()
 
     def focus_address_bar(self) -> None:
+        self.close_panels()
         self.close_map(focus_page=False)
         self.address.setFocus(Qt.FocusReason.ShortcutFocusReason)
         self.address.selectAll()
@@ -372,18 +407,141 @@ class MainWindow(QMainWindow):
 
     def _place_find_bar(self) -> None:
         self.find_bar.adjustSize()
-        geometry = self.manager.stack.geometry()
+        geometry = self.content.geometry()
         x = max(geometry.left(), geometry.right() - self.find_bar.width() - 16)
         self.find_bar.move(x, geometry.top() + 12)
         self.find_bar.raise_()
 
     def eventFilter(self, watched, event):
-        if watched is self.manager.stack and event.type() in (QEvent.Type.Resize, QEvent.Type.Move):
+        if watched is self.content and event.type() in (QEvent.Type.Resize, QEvent.Type.Move):
             if self.find_bar.isVisible():
                 self._place_find_bar()
+            self._place_panels()
         return super().eventFilter(watched, event)
 
+    @property
+    def visible_panel(self):
+        for panel in (self.history_panel, self.bookmarks_panel):
+            if panel.isVisible():
+                return panel
+        return None
+
+    def open_history(self) -> None:
+        self._open_panel(self.history_panel)
+
+    def open_bookmarks(self) -> None:
+        self._open_panel(self.bookmarks_panel)
+
+    def toggle_history(self) -> None:
+        if self.history_panel.isVisible():
+            self.dismiss_panels()
+        else:
+            self.open_history()
+
+    def toggle_bookmarks(self) -> None:
+        if self.bookmarks_panel.isVisible():
+            self.dismiss_panels()
+        else:
+            self.open_bookmarks()
+
+    def _open_panel(self, panel) -> None:
+        self.find_bar.close_bar()
+        for other in (self.history_panel, self.bookmarks_panel):
+            if other is not panel:
+                other.close_panel()
+        self.panel_scrim.setGeometry(self._body.rect())
+        self.panel_scrim.show()
+        self.panel_scrim.raise_()
+        self._place_panel(panel)
+        panel.open_panel()
+
+    def _place_panels(self) -> None:
+        panel = self.visible_panel
+        if panel is None:
+            return
+        self.panel_scrim.setGeometry(self._body.rect())
+        self._place_panel(panel)
+
+    def _place_panel(self, panel) -> None:
+        area = self.content.geometry()
+        panel.fit_to(area.width() - 12, area.height())
+        panel.move(max(area.left(), area.right() - panel.width() - 2), area.top() - 2)
+        panel.raise_()
+
+    def close_panels(self) -> None:
+        for panel in (self.history_panel, self.bookmarks_panel):
+            panel.close_panel()
+
+    def dismiss_panels(self) -> None:
+        if self.visible_panel is None:
+            return
+        self.close_panels()
+        if not self.in_map_mode:
+            self.view.setFocus()
+
+    def _on_panel_closed(self) -> None:
+        if self.visible_panel is None:
+            self.panel_scrim.hide()
+
+    def _open_from_panel(self, url: str, new_page: bool) -> None:
+        self.close_panels()
+        self.close_map(focus_page=False)
+        if new_page:
+            self.manager.open_page(url)
+        else:
+            self.view.load(QUrl(url))
+            self.view.setFocus()
+
+    def _saveable_url(self) -> str | None:
+        if self.manager.current_id is None:
+            return None
+        url = self.view.url().toString()
+        return url if is_saveable_url(url) else None
+
+    @property
+    def current_page_bookmarked(self) -> bool:
+        return self._bookmarked
+
+    def toggle_bookmark(self) -> None:
+        url = self._saveable_url()
+        if url is None or not self._storage.persistent:
+            return
+        try:
+            if self._storage.is_bookmarked(url):
+                self._storage.remove_bookmark(url)
+            else:
+                title = self.view.title()
+                self._storage.add_bookmark(url, "" if title == url else title)
+        except sqlite3.Error as error:
+            logger.warning("Não foi possível alterar o favorito: %s", error)
+        self._update_star()
+        if self.bookmarks_panel.isVisible():
+            self.bookmarks_panel.refresh()
+
+    def _update_star(self) -> None:
+        url = self._saveable_url()
+        usable = self._storage.persistent and url is not None
+        bookmarked = False
+        if usable:
+            try:
+                bookmarked = self._storage.is_bookmarked(url)
+            except sqlite3.Error as error:
+                logger.warning("Não foi possível ler os favoritos: %s", error)
+                usable = False
+        self._bookmarked = bookmarked
+        self.star_button.setEnabled(usable)
+        if bookmarked:
+            self.star_button.setIcon(icons.tinted_icon("star_filled", theme.PALETTE["accent"], 18))
+            self.star_button.setToolTip("Remover dos favoritos (Ctrl+D)")
+        else:
+            self.star_button.setIcon(icons.icon("star", 18))
+            if not self._storage.persistent:
+                self.star_button.setToolTip("Favoritos indisponíveis: o banco de dados não pôde ser aberto")
+            else:
+                self.star_button.setToolTip("Adicionar aos favoritos (Ctrl+D)")
+
     def _on_active_changed(self, node_id: int, previous_id) -> None:
+        self.close_panels()
         if self.find_bar.isVisible():
             if previous_id is not None and previous_id in self.manager.graph:
                 self.manager.page_of(previous_id).findText("")
@@ -399,6 +557,7 @@ class MainWindow(QMainWindow):
         self._on_title_changed(self.view.title())
         self._update_nav_buttons()
         self._update_security()
+        self._update_star()
         if not self.in_map_mode:
             self.view.setFocus()
 
@@ -426,6 +585,7 @@ class MainWindow(QMainWindow):
             self.address.setCursorPosition(0)
         self._update_nav_buttons()
         self._update_security()
+        self._update_star()
 
     def _on_title_changed(self, title: str) -> None:
         self.setWindowTitle(f"{title} — {APP_NAME}" if title else APP_NAME)
