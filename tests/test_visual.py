@@ -62,7 +62,7 @@ def test_menu_lists_documented_items_with_shortcuts(window):
 
 def test_only_the_implemented_entries_are_active_in_the_menu(window):
     enabled = [a.text().split("\t")[0] for a in window.menu_button.menu().actions() if a.isEnabled() and not a.isSeparator()]
-    assert enabled == ["Histórico", "Favoritos", "Localizar na página", "Nova janela"]
+    assert enabled == ["Histórico", "Favoritos", "Localizar na página", "Nova janela", "Nova janela privada"]
 
 def test_menu_find_opens_the_find_bar(window):
     find_action = next(a for a in window.menu_button.menu().actions() if a.text().startswith("Localizar"))
