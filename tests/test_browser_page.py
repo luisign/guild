@@ -3,14 +3,12 @@ import ssl
 import subprocess
 import threading
 import http.server
-
 import pytest
 
 pytest.importorskip("PySide6.QtWebEngineWidgets")
 
 from PySide6.QtCore import Qt, QUrl, qInstallMessageHandler
 from PySide6.QtTest import QTest
-
 from guild.ui.browser_page import ERROR_CERTIFICATE, ERROR_NETWORK
 from guild.ui.main_window import MainWindow
 from tests.helpers import (
@@ -190,8 +188,9 @@ def test_find_bar_flow(window, tmp_path):
 
     window.open_find_bar()
     assert window.find_bar.isVisible()
-    assert window.find_bar.geometry().right() <= window.view.geometry().right()
-    assert window.find_bar.geometry().top() >= window.view.geometry().top()
+    assert window.find_bar.geometry().right() <= window.content.geometry().right()
+    assert window.find_bar.geometry().top() >= window.content.geometry().top()
+    assert window.find_bar.geometry().top() > window.top_bar.geometry().bottom()
 
     window.find_bar.field.setText("casa")
     assert wait_until(lambda: _find_counter(window) == "1/3")
