@@ -129,6 +129,30 @@ class NavigationGraph:
             self._recent.append(node.id)
         return node
 
+    def restore(self, pages, active_id: int) -> list[PageNode]:
+        if self._nodes:
+            raise RuntimeError("O grafo já tem páginas")
+        restored = [
+            PageNode(
+                id=page.page_id,
+                parent_id=page.parent_id,
+                order=page.order,
+                title=page.title,
+                url=page.url,
+                x=page.x,
+                y=page.y,
+            )
+            for page in sorted(pages, key=lambda p: p.order)
+        ]
+        self._nodes = {node.id: node for node in restored}
+        if active_id not in self._nodes:
+            raise KeyError(f"Página inexistente: {active_id}")
+        self._next_id = max(max(n.id for n in restored), max(n.order for n in restored)) + 1
+        others = sorted((n.id for n in restored if n.id != active_id), key=lambda i: self._nodes[i].order, reverse=True)
+        self._recent = [active_id, *others]
+        self._active_id = active_id
+        return restored
+
     def activate(self, node_id: int) -> PageNode:
         node = self.get(node_id)
         node.unseen = False
