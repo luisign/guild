@@ -1,5 +1,4 @@
 from __future__ import annotations
-
 import logging
 import sqlite3
 import time
@@ -137,6 +136,10 @@ class Storage:
         params.append(limit)
         return [Visit(*row) for row in self._conn.execute(sql, params)]
 
+    def update_visit_title(self, visit_id: int, title: str) -> bool:
+        with self._transaction() as conn:
+            return conn.execute("UPDATE visits SET title = ? WHERE id = ?", (title, visit_id)).rowcount > 0
+
     def delete_visit(self, visit_id: int) -> bool:
         with self._transaction() as conn:
             return conn.execute("DELETE FROM visits WHERE id = ?", (visit_id,)).rowcount > 0
@@ -221,6 +224,9 @@ class NullStorage:
 
     def visits(self, limit: int = 200, query: str = "") -> list[Visit]:
         return []
+
+    def update_visit_title(self, visit_id: int, title: str) -> bool:
+        return False
 
     def delete_visit(self, visit_id: int) -> bool:
         return False
