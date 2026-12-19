@@ -7,8 +7,8 @@ from PySide6.QtWidgets import QHBoxLayout, QMainWindow, QToolButton, QWidget
 from guild.ui import icons
 from guild.ui.glass import GlassFrame
 
-RESIZE_MARGIN = 4
-RESIZE_CORNER = 10
+RESIZE_MARGIN = 8
+RESIZE_CORNER = 16
 DRAG_AREA_WIDTH = 18
 BUTTON_ICON_SIZE = 18
 HOVER_ICON_COLOR = "#FFFFFF"
