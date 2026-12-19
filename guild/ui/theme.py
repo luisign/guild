@@ -1,5 +1,4 @@
 from __future__ import annotations
-
 import os
 
 PALETTE = {
@@ -112,6 +111,18 @@ QFrame#FindBar QLineEdit {{
 }}
 QFrame#FindBar QLineEdit:focus {{ border: 1px solid {p['accent']}; }}
 QFrame#FindBar QLabel {{ color: {p['text_secondary']}; font-size: 12px; }}
+
+QFrame#ListPanel QLineEdit {{
+    background: {p['surface']}; border: 1px solid {p['border']}; border-radius: 8px; padding: 6px 9px;
+    selection-background-color: {p['accent']}; selection-color: {p['surface']};
+}}
+QFrame#ListPanel QLineEdit:focus {{ border: 1px solid {p['accent']}; }}
+QFrame#ListPanel QLabel#PanelHeading {{ font-size: 14px; font-weight: 600; padding-left: 2px; }}
+QFrame#ListPanel QLabel#PanelEmpty {{ color: {p['text_secondary']}; padding: 28px 18px; }}
+QFrame#ListPanel QToolButton#PanelTextButton {{ padding: 4px 9px; font-size: 12px; color: {p['text_secondary']}; }}
+QFrame#ListPanel QToolButton#PanelTextButton[confirming="true"] {{ color: {p['error']}; font-weight: 600; }}
+QFrame#ListPanel QToolButton#PanelTextButton:disabled {{ color: {p['icon_disabled']}; }}
+QFrame#ListPanel QListWidget {{ background: transparent; border: none; outline: none; }}
 
 QMenu {{ background: {p['surface']}; border: 1px solid {p['border']}; padding: 6px; }}
 QMenu::item {{ padding: 7px 24px 7px 14px; border-radius: 6px; }}
