@@ -13,10 +13,12 @@ def create_normal_profile(parent: QObject | None = None) -> QWebEngineProfile:
     profile.setCachePath(str(paths.profile_cache_dir()))
     profile.setPersistentCookiesPolicy(QWebEngineProfile.PersistentCookiesPolicy.ForcePersistentCookies)
     profile.setHttpCacheType(QWebEngineProfile.HttpCacheType.DiskHttpCache)
+    profile.setPersistentPermissionsPolicy(QWebEngineProfile.PersistentPermissionsPolicy.StoreOnDisk)
     return profile
 
 def create_private_profile(parent: QObject | None = None) -> QWebEngineProfile:
     profile = QWebEngineProfile(parent)
     profile.setPersistentCookiesPolicy(QWebEngineProfile.PersistentCookiesPolicy.NoPersistentCookies)
     profile.setHttpCacheType(QWebEngineProfile.HttpCacheType.MemoryHttpCache)
+    profile.setPersistentPermissionsPolicy(QWebEngineProfile.PersistentPermissionsPolicy.StoreInMemory)
     return profile
