@@ -18,6 +18,7 @@ from PySide6.QtWidgets import (
 )
 
 from guild.core.page_manager import PageManager
+from guild.core.session import SessionSnapshot
 from guild.ui.browser_page import ERROR_CERTIFICATE, ERROR_NETWORK
 from guild.ui import icons, theme
 from guild.ui.find_bar import FindBar
@@ -63,6 +64,7 @@ class MainWindow(QMainWindow):
         search_template: str = DEFAULT_SEARCH_URL,
         profile: QWebEngineProfile | None = None,
         start_request: QWebEngineNewWindowRequest | None = None,
+        session: SessionSnapshot | None = None,
     ):
         super().__init__()
         self._search_template = search_template
@@ -80,10 +82,13 @@ class MainWindow(QMainWindow):
         if start_request is not None:
             self.manager.open_page(start_request.requestedUrl().toString(), load=False)
             start_request.openIn(self.manager.current_page)
+        elif session is not None and self.manager.restore(session):
+            if start_url != BLANK_URL:
+                self.manager.open_page(start_url)
         else:
             self.manager.open_page(start_url)
             if start_url == BLANK_URL:
-                QTimer.singleShot(0, self.focus_address_bar)
+                QTimer.singleShot(0, self, self.focus_address_bar)
 
     @property
     def view(self):
