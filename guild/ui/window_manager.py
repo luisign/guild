@@ -1,15 +1,22 @@
 from __future__ import annotations
 
+import logging
+import sqlite3
 from functools import partial
 
-from PySide6.QtCore import QObject, QPoint, QTimer
+from PySide6.QtCore import QCoreApplication, QEvent, QObject, QPoint, QTimer
 from PySide6.QtWebEngineCore import QWebEngineNewWindowRequest, QWebEngineProfile
 
+from guild.core.session import SessionSnapshot
+from guild.core.session_recorder import SAVE_DELAY_MS, SessionRecorder
+from guild.core.storage import NullStorage
 from guild.ui.main_window import MainWindow
 from guild.utils.constants import BLANK_URL
 from guild.utils.url_utils import DEFAULT_SEARCH_URL
 
 CASCADE_OFFSET = QPoint(30, 30)
+
+logger = logging.getLogger("guild.session")
 
 class WindowManager(QObject):
     def __init__(
@@ -17,15 +24,41 @@ class WindowManager(QObject):
         search_template: str = DEFAULT_SEARCH_URL,
         profile: QWebEngineProfile | None = None,
         parent: QObject | None = None,
+        storage=None,
+        restore_session: bool = True,
+        save_delay_ms: int = SAVE_DELAY_MS,
     ):
         super().__init__(parent)
         self._search_template = search_template
         self._profile = profile
+        self._storage = storage if storage is not None else NullStorage()
+        self._restore_session = restore_session
+        self._save_delay_ms = save_delay_ms
         self._windows: list[MainWindow] = []
+        self._main: MainWindow | None = None
+        self._main_assigned = False
+        self._recorder: SessionRecorder | None = None
 
     @property
     def windows(self) -> list[MainWindow]:
         return list(self._windows)
+
+    @property
+    def main_window(self) -> MainWindow | None:
+        return self._main
+
+    @property
+    def recorder(self) -> SessionRecorder | None:
+        return self._recorder
+
+    def _load_session(self) -> SessionSnapshot | None:
+        if not (self._restore_session and self._storage.persistent):
+            return None
+        try:
+            return self._storage.load_session()
+        except sqlite3.Error as error:
+            logger.warning("Não foi possível ler a sessão: %s", error)
+            return None
 
     def open_window(
         self,
@@ -33,15 +66,24 @@ class WindowManager(QObject):
         request: QWebEngineNewWindowRequest | None = None,
         source: MainWindow | None = None,
     ) -> MainWindow:
+        is_main = not self._main_assigned and request is None and source is None
+        session = self._load_session() if is_main else None
         window = MainWindow(
             start_url=start_url,
             search_template=self._search_template,
             profile=self._profile,
             start_request=request,
+            session=session,
         )
         window.new_window_requested.connect(partial(self._on_new_window_requested, window))
         window.closed.connect(self._on_closed)
         self._windows.append(window)
+        if is_main:
+            self._main_assigned = True
+            self._main = window
+            if self._storage.persistent:
+                self._recorder = SessionRecorder(window.manager, self._storage, self._save_delay_ms, self)
+                self._recorder.touch()
         if source is not None and not (source.isMaximized() or source.isFullScreen()):
             window.resize(source.size())
             window.move(source.pos() + CASCADE_OFFSET)
@@ -50,13 +92,34 @@ class WindowManager(QObject):
         window.activateWindow()
         return window
 
+    def flush_session(self) -> None:
+        if self._recorder is not None:
+            self._recorder.flush()
+
+    def shutdown(self) -> None:
+        for window in list(self._windows):
+            window.close()
+        for window in list(self._windows):
+            self._discard(window)
+        QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+
     def _on_new_window_requested(self, source: MainWindow, request) -> None:
         self.open_window(request=request, source=source)
 
     def _on_closed(self, window: MainWindow) -> None:
+        if window is self._main:
+            self._finish_session()
         QTimer.singleShot(0, self, partial(self._discard, window))
 
+    def _finish_session(self) -> None:
+        recorder, self._recorder = self._recorder, None
+        self._main = None
+        if recorder is not None:
+            recorder.stop()
+            recorder.deleteLater()
+
     def _discard(self, window: MainWindow) -> None:
-        if window in self._windows:
-            self._windows.remove(window)
+        if window not in self._windows:
+            return
+        self._windows.remove(window)
         window.deleteLater()
