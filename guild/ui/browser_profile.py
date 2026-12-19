@@ -1,8 +1,6 @@
 from __future__ import annotations
-
 from PySide6.QtCore import QObject
 from PySide6.QtWebEngineCore import QWebEngineProfile
-
 from guild.core import paths
 from guild.utils.constants import DESKTOP_ID
 
@@ -15,4 +13,10 @@ def create_normal_profile(parent: QObject | None = None) -> QWebEngineProfile:
     profile.setCachePath(str(paths.profile_cache_dir()))
     profile.setPersistentCookiesPolicy(QWebEngineProfile.PersistentCookiesPolicy.ForcePersistentCookies)
     profile.setHttpCacheType(QWebEngineProfile.HttpCacheType.DiskHttpCache)
+    return profile
+
+def create_private_profile(parent: QObject | None = None) -> QWebEngineProfile:
+    profile = QWebEngineProfile(parent)
+    profile.setPersistentCookiesPolicy(QWebEngineProfile.PersistentCookiesPolicy.NoPersistentCookies)
+    profile.setHttpCacheType(QWebEngineProfile.HttpCacheType.MemoryHttpCache)
     return profile
