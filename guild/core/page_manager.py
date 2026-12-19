@@ -10,6 +10,7 @@ from PySide6.QtWebEngineWidgets import QWebEngineView
 from PySide6.QtWidgets import QStackedWidget
 
 from guild.core.navigation_graph import NavigationGraph
+from guild.core.session import SessionSnapshot
 from guild.ui.browser_page import BrowserPage
 from guild.ui.web_view import GuildWebView
 from guild.utils.constants import BLANK_URL
@@ -20,12 +21,14 @@ class _Entry:
     view: QWebEngineView
     loading: bool = False
     icon: QIcon = field(default_factory=QIcon)
+    pending_url: str | None = None
 
 class PageManager(QObject):
     active_changed = Signal(int, object)
     page_opened = Signal(int)
     page_closed = Signal(int)
     node_changed = Signal(int)
+    node_moved = Signal(int)
     unseen_changed = Signal()
     icon_changed = Signal(int)
 
@@ -95,6 +98,25 @@ class PageManager(QObject):
             self.unseen_changed.emit()
         return node.id
 
+    def move_node(self, node_id: int, x: float, y: float) -> None:
+        self.graph.move(node_id, x, y)
+        self.node_moved.emit(node_id)
+
+    def is_pending(self, node_id: int) -> bool:
+        return self._entries[node_id].pending_url is not None
+
+    def restore(self, snapshot: SessionSnapshot) -> bool:
+        if self._entries or not snapshot.pages or snapshot.active_id is None:
+            return False
+        nodes = self.graph.restore(snapshot.pages, snapshot.active_id)
+        for node in nodes:
+            entry = self._make_entry(node.id)
+            entry.pending_url = node.url
+        for node in nodes:
+            self.page_opened.emit(node.id)
+        self._show_active(None)
+        return True
+
     def activate(self, node_id: int) -> None:
         had_unseen = self.graph.has_unseen
         previous = self.graph.active_id
@@ -133,7 +155,11 @@ class PageManager(QObject):
         active = self.graph.active_id
         if active is None or active == previous:
             return
-        self.stack.setCurrentWidget(self._entries[active].view)
+        entry = self._entries[active]
+        if entry.pending_url is not None:
+            url, entry.pending_url = entry.pending_url, None
+            entry.view.load(QUrl(url))
+        self.stack.setCurrentWidget(entry.view)
         self.active_changed.emit(active, previous)
 
     def _make_entry(self, node_id: int) -> _Entry:
