@@ -1,11 +1,8 @@
 from __future__ import annotations
-
 import logging
 import sqlite3
-
 from PySide6.QtCore import QTimer, Qt
 from PySide6.QtWidgets import QToolButton
-
 from guild.ui.list_panel import ROW_LIMIT, ListPanel, PanelRow
 from guild.utils.time_format import format_visit_time
 
@@ -20,8 +17,8 @@ class HistoryPanel(ListPanel):
     search_hint = "Pesquisar no histórico"
     empty_message = "Nenhuma página visitada ainda."
 
-    def __init__(self, storage, parent=None):
-        super().__init__(storage, parent)
+    def __init__(self, storage, parent=None, unavailable_message: str | None = None):
+        super().__init__(storage, parent, unavailable_message)
         self.clear_button = QToolButton()
         self.clear_button.setObjectName("PanelTextButton")
         self.clear_button.setText(CLEAR_TEXT)
