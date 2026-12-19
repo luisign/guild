@@ -1,12 +1,9 @@
 from __future__ import annotations
-
 import logging
 import sqlite3
 from functools import partial
-
 from PySide6.QtCore import QCoreApplication, QEvent, QObject, QPoint, QTimer
 from PySide6.QtWebEngineCore import QWebEngineNewWindowRequest, QWebEngineProfile
-
 from guild.core.session import SessionSnapshot
 from guild.core.session_recorder import SAVE_DELAY_MS, SessionRecorder
 from guild.core.storage import NullStorage
@@ -74,6 +71,7 @@ class WindowManager(QObject):
             profile=self._profile,
             start_request=request,
             session=session,
+            storage=self._storage,
         )
         window.new_window_requested.connect(partial(self._on_new_window_requested, window))
         window.closed.connect(self._on_closed)
