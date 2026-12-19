@@ -1,14 +1,18 @@
 from __future__ import annotations
 
 from PySide6.QtCore import QObject, QPoint, QRect, QSize, Qt, Signal
-from PySide6.QtGui import QIcon
+from PySide6.QtGui import QColor, QIcon, QPainter, QPen
 from PySide6.QtWidgets import QHBoxLayout, QMainWindow, QToolButton, QWidget
 
 from guild.ui import icons
 from guild.ui.glass import GlassFrame
+from guild.ui.theme import effects_enabled
 
 RESIZE_MARGIN = 8
 RESIZE_CORNER = 16
+WINDOW_MARGIN = 10
+GRIP_INNER = 2
+SHADOW_ALPHA = 46
 DRAG_AREA_WIDTH = 18
 BUTTON_ICON_SIZE = 18
 HOVER_ICON_COLOR = "#FFFFFF"
@@ -42,6 +46,45 @@ def grip_rect(edges: Qt.Edge, size: QSize, margin: int = RESIZE_MARGIN, corner: 
     if horizontal:
         return QRect(width - margin if right else 0, corner, margin, max(0, height - 2 * corner))
     return QRect(corner, height - margin if bottom else 0, max(0, width - 2 * corner), margin)
+
+def grip_metrics(window_margin: int) -> tuple[int, int]:
+    if window_margin <= 0:
+        return RESIZE_MARGIN, RESIZE_CORNER
+    return window_margin + GRIP_INNER, window_margin + RESIZE_CORNER
+
+class WindowFrame(QWidget):
+    def __init__(self, body: QWidget, margin: int, parent=None):
+        super().__init__(parent)
+        self.setObjectName("WindowFrame")
+        self._margin = margin
+        self._shadow = False
+        layout = QHBoxLayout(self)
+        layout.setContentsMargins(margin, margin, margin, margin)
+        layout.setSpacing(0)
+        layout.addWidget(body)
+        self._layout = layout
+
+    @property
+    def margin(self) -> int:
+        return self._margin
+
+    def set_margin(self, margin: int) -> None:
+        if margin == self._margin:
+            return
+        self._margin = margin
+        self._layout.setContentsMargins(margin, margin, margin, margin)
+        self.update()
+
+    def paintEvent(self, event):
+        if self._margin <= 0 or not effects_enabled():
+            return
+        painter = QPainter(self)
+        body = self.rect().adjusted(self._margin, self._margin, -self._margin - 1, -self._margin - 1)
+        for distance in range(1, self._margin + 1):
+            fade = 1.0 - distance / (self._margin + 1)
+            painter.setPen(QPen(QColor(0, 0, 0, int(SHADOW_ALPHA * fade * fade))))
+            painter.drawRect(body.adjusted(-distance, -distance, distance, distance))
+        painter.end()
 
 class EdgeGrip(QWidget):
     def __init__(self, edges: Qt.Edge, window: QMainWindow):
@@ -143,13 +186,32 @@ class WindowControls(QWidget):
         self.setVisible(not self._window.isFullScreen())
 
 class WindowChrome(QObject):
-    def __init__(self, window: QMainWindow, top_bar: TopBar):
+    def __init__(self, window: QMainWindow, top_bar: TopBar, margin: int = WINDOW_MARGIN):
         super().__init__(window)
         self._window = window
+        self._margin = max(0, margin)
+        self.frame: WindowFrame | None = None
         self.controls = WindowControls(window)
         self.grips = [EdgeGrip(edges, window) for edges in GRIP_EDGES]
         top_bar.move_requested.connect(self.start_move)
         top_bar.maximize_requested.connect(self._toggle_maximize_from_bar)
+
+    def wrap(self, body: QWidget) -> QWidget:
+        if self._margin <= 0:
+            return body
+        self._window.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
+        self._window.setProperty("translucent", True)
+        self.frame = WindowFrame(body, self._margin)
+        return self.frame
+
+    @property
+    def margin(self) -> int:
+        return self._margin
+
+    def current_margin(self) -> int:
+        if self._window.isMaximized() or self._window.isFullScreen():
+            return 0
+        return self._margin
 
     def _toggle_maximize_from_bar(self) -> None:
         if not self._window.isFullScreen():
@@ -164,12 +226,15 @@ class WindowChrome(QObject):
 
     def sync(self) -> None:
         self.controls.sync()
+        if self.frame is not None:
+            self.frame.set_margin(self.current_margin())
         self.layout_grips()
 
     def layout_grips(self) -> None:
         resizable = not (self._window.isMaximized() or self._window.isFullScreen())
+        margin, corner = grip_metrics(self._margin)
         for grip in self.grips:
-            grip.setGeometry(grip_rect(grip.edges, self._window.size()))
+            grip.setGeometry(grip_rect(grip.edges, self._window.size(), margin, corner))
             grip.setVisible(resizable)
             if resizable:
                 grip.raise_()
