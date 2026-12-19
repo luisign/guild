@@ -1,6 +1,5 @@
 import pytest
-
-from guild.utils.url_utils import DEFAULT_SEARCH_URL, build_search_url, resolve_input
+from guild.utils.url_utils import DEFAULT_SEARCH_URL, build_search_url, is_saveable_url, resolve_input
 
 @pytest.mark.parametrize(
     "typed, expected",
@@ -53,15 +52,27 @@ def test_empty_input_returns_none(typed):
 def test_everything_else_becomes_a_search(typed):
     assert resolve_input(typed) == build_search_url(typed)
 
-
 def test_search_url_is_encoded():
     assert resolve_input("como fazer pão") == DEFAULT_SEARCH_URL.replace(
         "{query}", "como+fazer+p%C3%A3o"
     )
-
 
 def test_custom_search_template():
     template = "https://www.google.com/search?q={query}"
     assert resolve_input("guild browser", template) == (
         "https://www.google.com/search?q=guild+browser"
     )
+
+@pytest.mark.parametrize(
+    "url",
+    ["https://exemplo.com/a?b=1#c", "http://exemplo.com", "file:///tmp/a.html", "HTTPS://EXEMPLO.COM"],
+)
+def test_web_and_file_addresses_can_be_saved(url):
+    assert is_saveable_url(url)
+
+@pytest.mark.parametrize(
+    "url",
+    ["about:blank", "", "chrome-error://chromewebdata/", "data:text/html,oi", "javascript:alert(1)", "view-source:https://a.com", "ftp://a.com", "http://[::1"],
+)
+def test_internal_and_exotic_addresses_cannot_be_saved(url):
+    assert not is_saveable_url(url)
