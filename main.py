@@ -6,7 +6,10 @@ from guild.utils.url_utils import resolve_input
 def main() -> int:
     from PySide6.QtWidgets import QApplication
 
+    from guild.core import paths
+    from guild.core.storage import open_storage
     from guild.ui.app_identity import apply_identity
+    from guild.ui.browser_profile import create_normal_profile
     from guild.ui.window_manager import WindowManager
 
     app = QApplication(sys.argv)
@@ -18,9 +21,18 @@ def main() -> int:
     if len(sys.argv) > 1:
         start_url = resolve_input(sys.argv[1]) or BLANK_URL
 
-    windows = WindowManager()
+    paths.ensure_dirs()
+    storage = open_storage(paths.database_path())
+    profile = create_normal_profile(app)
+
+    windows = WindowManager(profile=profile, storage=storage)
+    app.aboutToQuit.connect(windows.flush_session)
     windows.open_window(start_url)
-    return app.exec()
+    code = app.exec()
+
+    windows.shutdown()
+    storage.close()
+    return code
 
 if __name__ == "__main__":
     sys.exit(main())
