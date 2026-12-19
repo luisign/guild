@@ -3,7 +3,6 @@ import pytest
 pytest.importorskip("PySide6.QtWebEngineWidgets")
 
 from PySide6.QtWebEngineCore import QWebEngineProfile
-
 from guild.core import paths
 from guild.ui.browser_profile import PROFILE_NAME, create_normal_profile
 
@@ -33,3 +32,37 @@ def test_creating_the_profile_creates_the_folders(app, xdg):
         assert paths.profile_storage_dir().is_dir() and paths.profile_cache_dir().is_dir()
     finally:
         profile.deleteLater()
+
+def test_the_private_profile_is_off_the_record_and_keeps_everything_in_memory(app):
+    from guild.ui.browser_profile import create_private_profile
+
+    profile = create_private_profile()
+    try:
+        assert profile.isOffTheRecord()
+        assert profile.storageName() == ""
+        assert profile.persistentCookiesPolicy() == QWebEngineProfile.PersistentCookiesPolicy.NoPersistentCookies
+        assert profile.httpCacheType() == QWebEngineProfile.HttpCacheType.MemoryHttpCache
+    finally:
+        profile.deleteLater()
+
+def test_creating_a_private_profile_creates_no_folders(app, xdg):
+    from guild.ui.browser_profile import create_private_profile
+
+    profile = create_private_profile()
+    try:
+        assert not (xdg / "data").exists()
+        assert not (xdg / "cache").exists()
+        assert not (xdg / "config").exists()
+    finally:
+        profile.deleteLater()
+
+def test_every_private_profile_is_its_own_session(app):
+    from guild.ui.browser_profile import create_private_profile
+
+    first, second = create_private_profile(), create_private_profile()
+    try:
+        assert first is not second
+        assert first.cookieStore() is not second.cookieStore()
+    finally:
+        first.deleteLater()
+        second.deleteLater()
