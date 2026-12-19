@@ -141,6 +141,20 @@ def test_command_line_install_and_uninstall(app, tmp_path, monkeypatch, capsys):
     assert desktop_entry.main(["install"]) == 0
     out = capsys.readouterr().out
     assert "Entrada criada" in out and "guild/assets" in out
+    assert "arquivo não encontrado" in out and str(tmp_path / "ausente.png") in out
     assert desktop_file_path().exists()
     assert desktop_entry.main(["uninstall"]) == 0
     assert not desktop_file_path().exists()
+
+def test_command_line_reports_an_unreadable_icon(app, tmp_path, monkeypatch, capsys):
+    broken = tmp_path / "quebrado.png"
+    broken.write_bytes(b"isto nao e uma imagem")
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "xdg"))
+    monkeypatch.setattr(desktop_entry, "_refresh", lambda base: None)
+    from guild.ui import app_icon
+
+    monkeypatch.setattr(app_icon, "ICON_PATH", broken)
+    assert desktop_entry.main(["install"]) == 0
+    out = capsys.readouterr().out
+    assert "o Qt não conseguiu ler a imagem" in out and str(broken) in out
+    assert "arquivo não encontrado" not in out
