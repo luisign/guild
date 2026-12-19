@@ -56,13 +56,14 @@ def test_menu_lists_documented_items_with_shortcuts(window):
         "Histórico\tCtrl+H",
         "Favoritos\tCtrl+Shift+O",
         "Localizar na página\tCtrl+F",
+        "Nova janela\tCtrl+N",
         "Nova janela privada\tCtrl+Shift+N",
         "Configurações\tCtrl+,",
     ]
 
-def test_only_find_is_active_in_the_menu_for_now(window):
+def test_only_find_and_new_window_are_active_in_the_menu_for_now(window):
     enabled = [a.text().split("\t")[0] for a in window.menu_button.menu().actions() if a.isEnabled() and not a.isSeparator()]
-    assert enabled == ["Localizar na página"]
+    assert enabled == ["Localizar na página", "Nova janela"]
 
 def test_menu_find_opens_the_find_bar(window):
     find_action = next(a for a in window.menu_button.menu().actions() if a.text().startswith("Localizar"))
