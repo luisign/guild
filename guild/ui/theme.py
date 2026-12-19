@@ -82,6 +82,11 @@ QToolButton#MapButton {{ border: 1px solid transparent; }}
 QToolButton#MapButton:hover {{ background: {hover}; }}
 QToolButton#MapButton:checked {{ background: {pressed}; border: 1px solid {p['accent']}; }}
 
+QToolButton#WindowButton {{ border-radius: 8px; }}
+QToolButton#CloseButton {{ border-radius: 8px; }}
+QToolButton#CloseButton:hover {{ background: {p['error']}; }}
+QToolButton#CloseButton:pressed {{ background: {blend(p['error'], 0.85, '#000000')}; }}
+
 QGraphicsView#MapView {{ border: none; background: {window_bg}; }}
 
 QFrame#AddressField {{
