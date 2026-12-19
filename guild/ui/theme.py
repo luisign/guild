@@ -128,6 +128,20 @@ QFrame#ListPanel QToolButton#PanelTextButton[confirming="true"] {{ color: {p['er
 QFrame#ListPanel QToolButton#PanelTextButton:disabled {{ color: {p['icon_disabled']}; }}
 QFrame#ListPanel QListWidget {{ background: transparent; border: none; outline: none; }}
 
+QFrame#PermissionPopover QLabel#PermissionMessage {{ font-size: 13px; }}
+QFrame#PermissionPopover QLabel#PermissionMore {{ color: {p['text_secondary']}; font-size: 12px; }}
+QFrame#PermissionPopover QPushButton {{
+    background: {p['surface']}; color: {p['text']}; border: 1px solid {p['border_strong']}; border-radius: 8px;
+    padding: 6px 14px; font-weight: 600;
+}}
+QFrame#PermissionPopover QPushButton:hover {{ background: {hover}; }}
+QFrame#PermissionPopover QPushButton:pressed {{ background: {pressed}; }}
+QFrame#PermissionPopover QPushButton#PermissionAllow {{
+    background: {p['accent']}; color: {p['surface']}; border: 1px solid {p['accent']};
+}}
+QFrame#PermissionPopover QPushButton#PermissionAllow:hover {{ background: {blend(p['accent'], 0.85, '#FFFFFF')}; }}
+QFrame#PermissionPopover QPushButton#PermissionAllow:pressed {{ background: {blend(p['accent'], 0.7, '#000000')}; }}
+
 QMenu {{ background: {p['surface']}; border: 1px solid {p['border']}; padding: 6px; }}
 QMenu::item {{ padding: 7px 24px 7px 14px; border-radius: 6px; }}
 QMenu::item:selected {{ background: {hover}; color: {p['text']}; }}
