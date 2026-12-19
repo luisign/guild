@@ -12,6 +12,7 @@ _PATHS = {
     "reload": '<path d="M19.5 12a7.5 7.5 0 1 1-2.3-5.4"/><path d="M19.5 4.5v4.5H15"/>',
     "stop": '<path d="M6.5 6.5l11 11"/><path d="M17.5 6.5l-11 11"/>',
     "star": '<path d="M12 3.8l2.5 5.2 5.7.8-4.1 4 1 5.7L12 16.8l-5.1 2.7 1-5.7-4.1-4 5.7-.8z"/>',
+    "star_filled": '<path fill="currentColor" d="M12 3.8l2.5 5.2 5.7.8-4.1 4 1 5.7L12 16.8l-5.1 2.7 1-5.7-4.1-4 5.7-.8z"/>',
     "more": (
         '<circle cx="5.5" cy="12" r="1.5" fill="currentColor"/>'
         '<circle cx="12" cy="12" r="1.5" fill="currentColor"/>'
@@ -57,6 +58,12 @@ def pixmap(name: str, color: str | None = None, size: int = 20) -> QPixmap:
 def icon(name: str, size: int = 20) -> QIcon:
     result = QIcon()
     result.addPixmap(pixmap(name, PALETTE["icon"], size), QIcon.Mode.Normal)
+    result.addPixmap(pixmap(name, PALETTE["icon_disabled"], size), QIcon.Mode.Disabled)
+    return result
+
+def tinted_icon(name: str, color: str, size: int = 20) -> QIcon:
+    result = QIcon()
+    result.addPixmap(pixmap(name, color, size), QIcon.Mode.Normal)
     result.addPixmap(pixmap(name, PALETTE["icon_disabled"], size), QIcon.Mode.Disabled)
     return result
 
