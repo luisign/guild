@@ -1,9 +1,7 @@
 from __future__ import annotations
-
 from PySide6.QtCore import QByteArray, Qt
 from PySide6.QtGui import QIcon, QPainter, QPixmap
 from PySide6.QtSvg import QSvgRenderer
-
 from guild.ui.theme import PALETTE
 
 _PATHS = {
@@ -32,6 +30,12 @@ _PATHS = {
         '<rect x="15.5" y="3" width="6" height="6" rx="1.6"/>'
         '<rect x="15.5" y="15" width="6" height="6" rx="1.6"/>'
         '<path d="M8.5 12h3.5V6h3.5"/><path d="M12 12v6h3.5"/>'
+    ),
+    "private": (
+        '<path d="M7 12.5l1.4-6a1.5 1.5 0 0 1 1.9-1.1l1.7.5 1.7-.5a1.5 1.5 0 0 1 1.9 1.1l1.4 6"/>'
+        '<path d="M3.5 12.5h17"/>'
+        '<circle cx="8" cy="17.2" r="2.4"/><circle cx="16" cy="17.2" r="2.4"/>'
+        '<path d="M10.4 16.9a2 2 0 0 1 3.2 0"/>'
     ),
     "lock": '<rect x="5.5" y="10.5" width="13" height="9" rx="2.2"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/>',
 }
