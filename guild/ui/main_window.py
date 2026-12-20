@@ -47,7 +47,7 @@ from guild.utils.url_utils import is_saveable_url, resolve_input
 
 logger = logging.getLogger("guild.window")
 
-PRIVATE_BADGE_TEXT = "Privada"
+PRIVATE_BADGE_TIP = "Janela privada"
 PRIVATE_HISTORY_MESSAGE = "Janelas privadas não registram histórico."
 PRIVATE_BOOKMARKS_MESSAGE = "Janelas privadas não têm favoritos."
 PRIVATE_STAR_MESSAGE = "Favoritos não estão disponíveis em janelas privadas"
@@ -198,8 +198,11 @@ class MainWindow(QMainWindow):
         bar.addWidget(DragArea())
         bar.addWidget(self.address_field, 1)
         bar.addWidget(DragArea())
-        self.private_badge = QLabel(PRIVATE_BADGE_TEXT)
+        self.private_badge = QLabel()
         self.private_badge.setObjectName("PrivateBadge")
+        self.private_badge.setPixmap(icons.pixmap("private", theme.PALETTE["text"], 20))
+        self.private_badge.setToolTip(PRIVATE_BADGE_TIP)
+        self.private_badge.setAccessibleName(PRIVATE_BADGE_TIP)
         self.private_badge.setVisible(self._private)
         bar.addWidget(self.private_badge, 0, Qt.AlignmentFlag.AlignVCenter)
         bar.addWidget(self.menu_button)
