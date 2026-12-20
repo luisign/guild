@@ -1,16 +1,16 @@
 from __future__ import annotations
-
-from PySide6.QtCore import QObject, QPoint, QRect, QSize, Qt, Signal
-from PySide6.QtGui import QColor, QIcon, QPainter, QPen
+from PySide6.QtCore import QObject, QPoint, QRect, QRectF, QSize, Qt, Signal
+from PySide6.QtGui import QColor, QIcon, QPainter, QPainterPath, QPen, QRegion
 from PySide6.QtWidgets import QHBoxLayout, QMainWindow, QToolButton, QWidget
-
 from guild.ui import icons
 from guild.ui.glass import GlassFrame
-from guild.ui.theme import effects_enabled
+from guild.ui.theme import PALETTE, effects_enabled
 
 RESIZE_MARGIN = 8
 RESIZE_CORNER = 16
 WINDOW_MARGIN = 10
+WINDOW_RADIUS = 16
+EDGE_RING = 1
 GRIP_INNER = 2
 SHADOW_ALPHA = 46
 DRAG_AREA_WIDTH = 18
@@ -52,11 +52,46 @@ def grip_metrics(window_margin: int) -> tuple[int, int]:
         return RESIZE_MARGIN, RESIZE_CORNER
     return window_margin + GRIP_INNER, window_margin + RESIZE_CORNER
 
+def rounded_region(size: QSize, radius: int, inset: int = EDGE_RING) -> QRegion:
+    path = QPainterPath()
+    rect = QRectF(inset, inset, size.width() - 2 * inset, size.height() - 2 * inset)
+    path.addRoundedRect(rect, radius - inset, radius - inset)
+    return QRegion(path.toFillPolygon().toPolygon())
+
+class RoundedBody(QWidget):
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setObjectName("WindowBody")
+        self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+        self._radius = 0
+
+    @property
+    def radius(self) -> int:
+        return self._radius
+
+    def set_radius(self, radius: int) -> None:
+        if radius == self._radius:
+            return
+        self._radius = radius
+        self._apply_mask()
+
+    def _apply_mask(self) -> None:
+        if self._radius <= 0:
+            self.clearMask()
+        else:
+            self.setMask(rounded_region(self.size(), self._radius))
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        if self._radius > 0:
+            self._apply_mask()
+
 class WindowFrame(QWidget):
     def __init__(self, body: QWidget, margin: int, parent=None):
         super().__init__(parent)
         self.setObjectName("WindowFrame")
         self._margin = margin
+        self._radius = 0
         self._shadow = False
         layout = QHBoxLayout(self)
         layout.setContentsMargins(margin, margin, margin, margin)
@@ -75,15 +110,30 @@ class WindowFrame(QWidget):
         self._layout.setContentsMargins(margin, margin, margin, margin)
         self.update()
 
+    @property
+    def radius(self) -> int:
+        return self._radius
+
+    def set_radius(self, radius: int) -> None:
+        self._radius = radius
+        self.update()
+
     def paintEvent(self, event):
-        if self._margin <= 0 or not effects_enabled():
-            return
         painter = QPainter(self)
-        body = self.rect().adjusted(self._margin, self._margin, -self._margin - 1, -self._margin - 1)
-        for distance in range(1, self._margin + 1):
-            fade = 1.0 - distance / (self._margin + 1)
-            painter.setPen(QPen(QColor(0, 0, 0, int(SHADOW_ALPHA * fade * fade))))
-            painter.drawRect(body.adjusted(-distance, -distance, distance, distance))
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.setBrush(Qt.BrushStyle.NoBrush)
+        edge = self._margin
+        body = QRectF(edge, edge, self.width() - 2 * edge, self.height() - 2 * edge)
+        if effects_enabled():
+            for distance in range(1, self._margin + 1):
+                fade = 1.0 - distance / (self._margin + 1)
+                painter.setPen(QPen(QColor(0, 0, 0, int(SHADOW_ALPHA * fade * fade))))
+                reach = distance - 0.5
+                painter.drawRoundedRect(body.adjusted(-reach, -reach, reach, reach), self._radius + reach, self._radius + reach)
+        if self._radius > 0:
+            painter.setPen(QPen(QColor(PALETTE["border"]), EDGE_RING))
+            ring = body.adjusted(0.5, 0.5, -0.5, -0.5)
+            painter.drawRoundedRect(ring, self._radius - 0.5, self._radius - 0.5)
         painter.end()
 
 class EdgeGrip(QWidget):
@@ -191,6 +241,7 @@ class WindowChrome(QObject):
         self._window = window
         self._margin = max(0, margin)
         self.frame: WindowFrame | None = None
+        self.body: RoundedBody | None = None
         self.controls = WindowControls(window)
         self.grips = [EdgeGrip(edges, window) for edges in GRIP_EDGES]
         top_bar.move_requested.connect(self.start_move)
@@ -202,7 +253,22 @@ class WindowChrome(QObject):
         self._window.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
         self._window.setProperty("translucent", True)
         self.frame = WindowFrame(body, self._margin)
+        if isinstance(body, RoundedBody):
+            self.body = body
+        self._apply_radius()
         return self.frame
+
+    def current_radius(self) -> int:
+        if self._window.isMaximized() or self._window.isFullScreen():
+            return 0
+        return WINDOW_RADIUS
+
+    def _apply_radius(self) -> None:
+        radius = self.current_radius()
+        if self.frame is not None:
+            self.frame.set_radius(radius)
+        if self.body is not None:
+            self.body.set_radius(radius)
 
     @property
     def margin(self) -> int:
@@ -228,6 +294,7 @@ class WindowChrome(QObject):
         self.controls.sync()
         if self.frame is not None:
             self.frame.set_margin(self.current_margin())
+            self._apply_radius()
         self.layout_grips()
 
     def layout_grips(self) -> None:
