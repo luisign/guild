@@ -10,7 +10,7 @@ from guild.core.settings import STARTUP_BLANK, STARTUP_RESTORE, Settings
 from guild.core.storage import Storage
 from guild.ui.browser_profile import create_private_profile
 from guild.ui.main_window import MainWindow
-from guild.ui.settings_dialog import MAX_WIDTH
+from guild.ui.settings_dialog import MAX_WIDTH, MIN_BODY_HEIGHT
 from guild.ui.window_manager import WindowManager
 from guild.utils.constants import SEARCH_ENGINES
 from tests.helpers import make_page, show_and_settle, wait_until
@@ -245,9 +245,18 @@ def test_the_dialog_stays_inside_the_window_at_any_size(make_window, site, size)
     assert window.panel_scrim.geometry() == window._body.rect()
     children = window._body.children()
     assert children.index(dialog) > children.index(window.panel_scrim)
-    if window.height() >= 300:
+    if dialog.scroll.height() > MIN_BODY_HEIGHT:
         assert window._body.rect().contains(dialog.geometry())
     assert dialog.close_button.isVisible()
+
+def test_a_window_300_px_high_fits_the_card_without_touching_the_minimum(make_window, site):
+    window = make_window(site)
+    window.resize(505, 300)
+    QTest.qWait(300)
+    window.open_settings_dialog()
+    dialog = window.settings_dialog
+    assert dialog.scroll.height() - MIN_BODY_HEIGHT >= 12
+    assert window._body.rect().contains(dialog.geometry())
 
 def test_a_short_window_makes_the_body_scroll_instead_of_clipping(make_window, site):
     window = make_window(site)
