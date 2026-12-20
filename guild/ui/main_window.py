@@ -17,7 +17,6 @@ from PySide6.QtWidgets import (
     QStackedWidget,
     QToolButton,
     QVBoxLayout,
-    QWidget,
 )
 
 from guild.core.history_recorder import HistoryRecorder
@@ -40,7 +39,7 @@ from guild.ui.map_button import MapButton
 from guild.ui.map_view import MapView
 from guild.ui.permission_popover import PermissionPopover
 from guild.ui.settings_dialog import SettingsDialog
-from guild.ui.window_chrome import DragArea, TopBar, WindowChrome
+from guild.ui.window_chrome import DragArea, RoundedBody, TopBar, WindowChrome
 from guild.utils.constants import APP_NAME, BLANK_URL
 from guild.utils.security import ERROR, INSECURE, NEUTRAL, SECURE, security_state
 from guild.utils.url_utils import is_saveable_url, resolve_input
@@ -220,9 +219,7 @@ class MainWindow(QMainWindow):
         self.content.addWidget(self.map_view)
         layout.addWidget(self.content, 1)
 
-        central = QWidget()
-        central.setObjectName("WindowBody")
-        central.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+        central = RoundedBody()
         central.setLayout(layout)
         self.setCentralWidget(self.chrome.wrap(central))
 
