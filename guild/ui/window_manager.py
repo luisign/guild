@@ -2,6 +2,8 @@ from __future__ import annotations
 import logging
 import sqlite3
 from functools import partial
+from pathlib import Path
+from typing import Callable
 from PySide6.QtCore import QCoreApplication, QEvent, QObject, QPoint, QTimer
 from PySide6.QtWebEngineCore import QWebEngineNewWindowRequest, QWebEngineProfile
 from guild.core.session import SessionSnapshot
@@ -25,12 +27,14 @@ class WindowManager(QObject):
         storage=None,
         restore_session: bool = True,
         save_delay_ms: int = SAVE_DELAY_MS,
+        download_folder: Callable[[], Path] | None = None,
     ):
         super().__init__(parent)
         self._search_template = search_template
         self._profile = profile
         self._storage = storage if storage is not None else NullStorage()
         self._restore_session = restore_session
+        self._download_folder = download_folder
         self._save_delay_ms = save_delay_ms
         self._windows: list[MainWindow] = []
         self._main: MainWindow | None = None
@@ -74,6 +78,7 @@ class WindowManager(QObject):
             start_request=request,
             session=session,
             storage=self._storage,
+            download_folder=self._download_folder,
         )
         self._register(window)
         if is_main:
@@ -101,6 +106,7 @@ class WindowManager(QObject):
             profile=profile,
             start_request=request,
             private=True,
+            download_folder=self._download_folder,
         )
         self._private_users.setdefault(profile, set()).add(window)
         self._register(window)
