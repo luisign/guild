@@ -8,11 +8,11 @@ from PySide6.QtCore import QCoreApplication, QEvent, QObject, QPoint, QTimer
 from PySide6.QtWebEngineCore import QWebEngineNewWindowRequest, QWebEngineProfile
 from guild.core.session import SessionSnapshot
 from guild.core.session_recorder import SAVE_DELAY_MS, SessionRecorder
+from guild.core.settings import Settings
 from guild.core.storage import NullStorage
 from guild.ui.browser_profile import create_private_profile
 from guild.ui.main_window import MainWindow
 from guild.utils.constants import BLANK_URL
-from guild.utils.url_utils import DEFAULT_SEARCH_URL
 
 CASCADE_OFFSET = QPoint(30, 30)
 
@@ -21,15 +21,17 @@ logger = logging.getLogger("guild.session")
 class WindowManager(QObject):
     def __init__(
         self,
-        search_template: str = DEFAULT_SEARCH_URL,
+        search_template: str | None = None,
         profile: QWebEngineProfile | None = None,
         parent: QObject | None = None,
         storage=None,
-        restore_session: bool = True,
+        restore_session: bool | None = None,
         save_delay_ms: int = SAVE_DELAY_MS,
         download_folder: Callable[[], Path] | None = None,
+        settings: Settings | None = None,
     ):
         super().__init__(parent)
+        self._settings = settings if settings is not None else Settings(parent=self)
         self._search_template = search_template
         self._profile = profile
         self._storage = storage if storage is not None else NullStorage()
@@ -41,6 +43,10 @@ class WindowManager(QObject):
         self._main_assigned = False
         self._recorder: SessionRecorder | None = None
         self._private_users: dict[QWebEngineProfile, set[MainWindow]] = {}
+
+    @property
+    def settings(self) -> Settings:
+        return self._settings
 
     @property
     def windows(self) -> list[MainWindow]:
@@ -55,7 +61,8 @@ class WindowManager(QObject):
         return self._recorder
 
     def _load_session(self) -> SessionSnapshot | None:
-        if not (self._restore_session and self._storage.persistent):
+        restore = self.settings.restores_session if self._restore_session is None else self._restore_session
+        if not (restore and self._storage.persistent):
             return None
         try:
             return self._storage.load_session()
@@ -79,6 +86,7 @@ class WindowManager(QObject):
             session=session,
             storage=self._storage,
             download_folder=self._download_folder,
+            settings=self._settings,
         )
         self._register(window)
         if is_main:
@@ -107,6 +115,7 @@ class WindowManager(QObject):
             start_request=request,
             private=True,
             download_folder=self._download_folder,
+            settings=self._settings,
         )
         self._private_users.setdefault(profile, set()).add(window)
         self._register(window)
