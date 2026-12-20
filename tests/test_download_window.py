@@ -8,6 +8,7 @@ pytest.importorskip("PySide6.QtWebEngineWidgets")
 from PySide6.QtTest import QTest
 from shiboken6 import delete as delete_qobject
 from guild.core.downloads import DownloadState, default_download_folder
+from guild.core.settings import Settings
 from guild.ui.browser_profile import create_private_profile
 from guild.ui.download_toast import BAR_STEPS
 from guild.ui.main_window import MainWindow
@@ -299,10 +300,38 @@ def test_the_window_manager_hands_the_folder_to_every_window(app, shared_profile
 def test_without_a_chosen_folder_a_window_uses_the_users_download_folder(app, shared_profile):
     window = MainWindow(profile=shared_profile)
     try:
-        assert window._download_folder is default_download_folder
+        assert window._download_folder() == default_download_folder()
     finally:
         window.close()
         delete_qobject(window)
+
+def test_the_folder_chosen_in_the_settings_receives_the_next_download(app, server, shared_profile, tmp_path):
+    settings = Settings()
+    first, second = tmp_path / "Primeira", tmp_path / "Segunda"
+    window = MainWindow(start_url=server.url("/page.html"), profile=shared_profile, settings=settings)
+    try:
+        show_and_settle(window)
+        assert wait_until(lambda: window.page.title() == "Downloads")
+        QTest.qWait(300)
+        picks = [first, second]
+        window.settings_dialog._choose_folder = lambda parent, start: picks.pop(0)
+        window.open_settings_dialog()
+        window.settings_dialog.folder_button.click()
+        assert settings.download_folder() == first
+        row = start(window, "plain", 1)
+        assert finished(row)
+        assert files(first) == ["report.bin"]
+        window.settings_dialog.folder_button.click()
+        assert settings.download_folder() == second
+        row = start(window, "plain", 2)
+        assert finished(row)
+        assert files(second) == ["report.bin"]
+        assert files(first) == ["report.bin"]
+    finally:
+        window.close()
+        delete_qobject(window)
+        QTest.qWait(100)
+        settings.deleteLater()
 
 def test_the_real_app_downloads_with_a_normal_profile_exits_cleanly_and_keeps_no_record(server, tmp_path):
     env = dict(os.environ)
