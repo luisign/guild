@@ -60,6 +60,19 @@ class PageManager(QObject):
     def current_page(self) -> BrowserPage | None:
         return None if self.current_id is None else self._entries[self.current_id].page
 
+    def node_of(self, page) -> int | None:
+        for node_id, entry in self._entries.items():
+            if entry.page is page:
+                return node_id
+        return None
+
+    def is_blank_child(self, node_id: int) -> bool:
+        entry = self._entries.get(node_id)
+        if entry is None or self.graph.parent(node_id) is None:
+            return False
+        url = entry.page.url()
+        return url.isEmpty() or url.toString() == BLANK_URL
+
     def view_of(self, node_id: int) -> QWebEngineView:
         return self._entries[node_id].view
 
