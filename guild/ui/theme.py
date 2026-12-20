@@ -130,17 +130,28 @@ QFrame#ListPanel QListWidget {{ background: transparent; border: none; outline: 
 
 QFrame#PermissionPopover QLabel#PermissionMessage {{ font-size: 13px; }}
 QFrame#PermissionPopover QLabel#PermissionMore {{ color: {p['text_secondary']}; font-size: 12px; }}
-QFrame#PermissionPopover QPushButton {{
+QFrame#ClearDataDialog QLabel#ClearDataTitle {{ font-size: 15px; font-weight: 700; }}
+QFrame#ClearDataDialog QLabel#ClearDataBody {{ font-size: 13px; }}
+QFrame#ClearDataDialog QLabel#ClearDataNote {{ color: {p['text_secondary']}; font-size: 12px; }}
+QFrame#PermissionPopover QPushButton, QFrame#ClearDataDialog QPushButton {{
     background: {p['surface']}; color: {p['text']}; border: 1px solid {p['border_strong']}; border-radius: 8px;
     padding: 6px 14px; font-weight: 600;
 }}
-QFrame#PermissionPopover QPushButton:hover {{ background: {hover}; }}
-QFrame#PermissionPopover QPushButton:pressed {{ background: {pressed}; }}
-QFrame#PermissionPopover QPushButton#PermissionAllow {{
+QFrame#PermissionPopover QPushButton:hover, QFrame#ClearDataDialog QPushButton:hover {{ background: {hover}; }}
+QFrame#PermissionPopover QPushButton:pressed, QFrame#ClearDataDialog QPushButton:pressed {{ background: {pressed}; }}
+QFrame#ClearDataDialog QPushButton:focus {{ border: 1px solid {p['accent']}; }}
+QFrame#PermissionPopover QPushButton#PermissionAllow, QFrame#ClearDataDialog QPushButton#ClearDataConfirm {{
     background: {p['accent']}; color: {p['surface']}; border: 1px solid {p['accent']};
 }}
-QFrame#PermissionPopover QPushButton#PermissionAllow:hover {{ background: {blend(p['accent'], 0.85, '#FFFFFF')}; }}
-QFrame#PermissionPopover QPushButton#PermissionAllow:pressed {{ background: {blend(p['accent'], 0.7, '#000000')}; }}
+QFrame#PermissionPopover QPushButton#PermissionAllow:hover, QFrame#ClearDataDialog QPushButton#ClearDataConfirm:hover {{
+    background: {blend(p['accent'], 0.85, '#FFFFFF')};
+}}
+QFrame#PermissionPopover QPushButton#PermissionAllow:pressed, QFrame#ClearDataDialog QPushButton#ClearDataConfirm:pressed {{
+    background: {blend(p['accent'], 0.7, '#000000')};
+}}
+QFrame#ClearDataDialog QPushButton#ClearDataConfirm:disabled {{
+    background: {blend(p['accent'], 0.5, '#FFFFFF')}; border: 1px solid {blend(p['accent'], 0.5, '#FFFFFF')};
+}}
 
 QMenu {{ background: {p['surface']}; border: 1px solid {p['border']}; padding: 6px; }}
 QMenu::item {{ padding: 7px 24px 7px 14px; border-radius: 6px; }}
