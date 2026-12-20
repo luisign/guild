@@ -70,6 +70,7 @@ def test_only_the_implemented_entries_are_active_in_the_menu(window):
         "Nova janela",
         "Nova janela privada",
         "Limpar dados de navegação",
+        "Configurações",
     ]
 
 def test_menu_find_opens_the_find_bar(window):
