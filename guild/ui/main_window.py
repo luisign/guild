@@ -1,6 +1,8 @@
 from __future__ import annotations
 import logging
 import sqlite3
+from pathlib import Path
+from typing import Callable
 from PySide6.QtCore import QEvent, QPoint, QSize, Qt, QTimer, QUrl, Signal
 from PySide6.QtGui import QColor, QKeySequence, QPalette, QPixmap, QShortcut
 from PySide6.QtWebEngineCore import QWebEngineNewWindowRequest, QWebEnginePage, QWebEngineProfile
@@ -20,6 +22,7 @@ from PySide6.QtWidgets import (
 
 from guild.core.history_recorder import HistoryRecorder
 from guild.core.data_cleaner import DataCleaner
+from guild.core.downloads import DownloadController, default_download_folder
 from guild.core.page_manager import PageManager
 from guild.core.permissions import origin_label, phrase_for
 from guild.core.session import SessionSnapshot
@@ -28,6 +31,7 @@ from guild.ui.browser_page import ERROR_CERTIFICATE, ERROR_NETWORK
 from guild.ui import icons, theme
 from guild.ui.bookmarks_panel import BookmarksPanel
 from guild.ui.clear_data_dialog import ClearDataDialog
+from guild.ui.download_toast import DownloadToast
 from guild.ui.find_bar import FindBar
 from guild.ui.history_panel import HistoryPanel
 from guild.ui.list_panel import PanelScrim
@@ -86,8 +90,10 @@ class MainWindow(QMainWindow):
         session: SessionSnapshot | None = None,
         storage=None,
         private: bool = False,
+        download_folder: Callable[[], Path] | None = None,
     ):
         super().__init__()
+        self._download_folder = download_folder or default_download_folder
         self._search_template = search_template
         self._loading = False
         self._private = private
@@ -225,6 +231,7 @@ class MainWindow(QMainWindow):
         self.find_bar = FindBar(central)
         self.clear_dialog = ClearDataDialog(central)
         self.permission_popover = PermissionPopover(central)
+        self.download_toast = DownloadToast(central)
         self.content.installEventFilter(self)
 
     def _build_menu(self) -> QMenu:
@@ -302,6 +309,9 @@ class MainWindow(QMainWindow):
         manager.find_finished.connect(lambda i, result: self._if_active(i, self._on_find_finished, result))
         manager.window_requested.connect(self.new_window_requested)
         manager.permissions.changed.connect(lambda i: self._if_active(i, self._sync_permission_popover))
+        self.downloads = DownloadController(self._profile, manager, self._download_folder, self)
+        self.downloads.item_added.connect(self.download_toast.add_item)
+        self.download_toast.changed.connect(self._place_download_toast)
 
     def _update_map_dot(self) -> None:
         self.map_button.set_unseen(self.manager.graph.has_unseen)
@@ -354,6 +364,7 @@ class MainWindow(QMainWindow):
     def closeEvent(self, event) -> None:
         super().closeEvent(event)
         if event.isAccepted():
+            self.downloads.cancel_all()
             self.closed.emit(self)
 
     def resizeEvent(self, event) -> None:
@@ -532,6 +543,13 @@ class MainWindow(QMainWindow):
         self.find_bar.move(x, geometry.top() + 12)
         self.find_bar.raise_()
 
+    def _place_download_toast(self) -> None:
+        toast = self.download_toast
+        area = self.content.geometry()
+        toast.fit_to(area.width() - 24 + toast._pad * 2)
+        toast.move(area.left() + 12 - toast._pad, area.bottom() + 1 - 12 - toast.height() + toast._pad + toast._shadow_dy)
+        toast.stackUnder(self.panel_scrim)
+
     def eventFilter(self, watched, event):
         if watched is self.content and event.type() in (QEvent.Type.Resize, QEvent.Type.Move):
             if self.find_bar.isVisible():
@@ -541,6 +559,8 @@ class MainWindow(QMainWindow):
                 self._place_clear_dialog()
             if self.permission_popover.isVisible():
                 self._place_permission_popover()
+            if self.download_toast.isVisible():
+                self._place_download_toast()
         return super().eventFilter(watched, event)
 
     @property
