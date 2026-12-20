@@ -39,7 +39,7 @@ from guild.ui.map_button import MapButton
 from guild.ui.map_view import MapView
 from guild.ui.permission_popover import PermissionPopover
 from guild.ui.settings_dialog import SettingsDialog
-from guild.ui.window_chrome import DragArea, RoundedBody, TopBar, WindowChrome
+from guild.ui.window_chrome import DragArea, RoundedBody, TopBar, WindowChrome, corner_clearance
 from guild.utils.constants import APP_NAME, BLANK_URL
 from guild.utils.security import ERROR, INSECURE, NEUTRAL, SECURE, security_state
 from guild.utils.url_utils import is_saveable_url, resolve_input
@@ -47,6 +47,7 @@ from guild.utils.url_utils import is_saveable_url, resolve_input
 logger = logging.getLogger("guild.window")
 
 PRIVATE_BADGE_TIP = "Janela privada"
+PAGE_SIDE_MARGIN = 2
 PRIVATE_HISTORY_MESSAGE = "Janelas privadas não registram histórico."
 PRIVATE_BOOKMARKS_MESSAGE = "Janelas privadas não têm favoritos."
 PRIVATE_STAR_MESSAGE = "Favoritos não estão disponíveis em janelas privadas"
@@ -210,7 +211,7 @@ class MainWindow(QMainWindow):
         bar.addWidget(self.chrome.controls)
 
         layout = QVBoxLayout()
-        layout.setContentsMargins(2, 2, 2, 0)
+        layout.setContentsMargins(PAGE_SIDE_MARGIN, 2, PAGE_SIDE_MARGIN, 0)
         layout.setSpacing(0)
         layout.addWidget(self.top_bar)
         self.map_view = MapView(self.manager)
@@ -221,6 +222,7 @@ class MainWindow(QMainWindow):
 
         central = RoundedBody()
         central.setLayout(layout)
+        central.radius_changed.connect(self._keep_page_clear_of_the_corners)
         self.setCentralWidget(self.chrome.wrap(central))
 
         self._body = central
@@ -374,6 +376,11 @@ class MainWindow(QMainWindow):
         if event.isAccepted():
             self.downloads.cancel_all()
             self.closed.emit(self)
+
+    def _keep_page_clear_of_the_corners(self, radius: int) -> None:
+        clearance = corner_clearance(radius)
+        side = max(0, clearance - PAGE_SIDE_MARGIN)
+        self.content.setContentsMargins(side, 0, side, clearance)
 
     def resizeEvent(self, event) -> None:
         super().resizeEvent(event)
