@@ -133,13 +133,27 @@ QFrame#PermissionPopover QLabel#PermissionMore {{ color: {p['text_secondary']}; 
 QFrame#ClearDataDialog QLabel#ClearDataTitle {{ font-size: 15px; font-weight: 700; }}
 QFrame#ClearDataDialog QLabel#ClearDataBody {{ font-size: 13px; }}
 QFrame#ClearDataDialog QLabel#ClearDataNote {{ color: {p['text_secondary']}; font-size: 12px; }}
-QFrame#PermissionPopover QPushButton, QFrame#ClearDataDialog QPushButton {{
+QFrame#SettingsDialog QScrollArea#SettingsScroll {{ background: transparent; border: none; }}
+QFrame#SettingsDialog QWidget#SettingsBody {{ background: transparent; }}
+QFrame#SettingsDialog QScrollBar:vertical {{ background: transparent; width: 8px; margin: 0; }}
+QFrame#SettingsDialog QScrollBar::handle:vertical {{ background: {p['border_strong']}; border-radius: 4px; min-height: 24px; }}
+QFrame#SettingsDialog QScrollBar::add-line:vertical, QFrame#SettingsDialog QScrollBar::sub-line:vertical {{ height: 0; }}
+QFrame#SettingsDialog QScrollBar::add-page:vertical, QFrame#SettingsDialog QScrollBar::sub-page:vertical {{ background: transparent; }}
+QFrame#SettingsDialog QLabel#SettingsTitle {{ font-size: 15px; font-weight: 700; }}
+QFrame#SettingsDialog QLabel#SettingsHeading {{ color: {p['text_secondary']}; font-size: 12px; font-weight: 700; }}
+QFrame#SettingsDialog QLabel#SettingsNote {{ color: {p['text_secondary']}; font-size: 12px; }}
+QFrame#SettingsDialog QLabel#SettingsFolder {{ font-size: 13px; }}
+QFrame#PermissionPopover QPushButton, QFrame#ClearDataDialog QPushButton, QFrame#SettingsDialog QPushButton {{
     background: {p['surface']}; color: {p['text']}; border: 1px solid {p['border_strong']}; border-radius: 8px;
     padding: 6px 14px; font-weight: 600;
 }}
-QFrame#PermissionPopover QPushButton:hover, QFrame#ClearDataDialog QPushButton:hover {{ background: {hover}; }}
-QFrame#PermissionPopover QPushButton:pressed, QFrame#ClearDataDialog QPushButton:pressed {{ background: {pressed}; }}
-QFrame#ClearDataDialog QPushButton:focus {{ border: 1px solid {p['accent']}; }}
+QFrame#PermissionPopover QPushButton:hover, QFrame#ClearDataDialog QPushButton:hover, QFrame#SettingsDialog QPushButton:hover {{ background: {hover}; }}
+QFrame#PermissionPopover QPushButton:pressed, QFrame#ClearDataDialog QPushButton:pressed, QFrame#SettingsDialog QPushButton:pressed {{ background: {pressed}; }}
+QFrame#ClearDataDialog QPushButton:focus, QFrame#SettingsDialog QPushButton:focus {{ border: 1px solid {p['accent']}; }}
+QFrame#SettingsDialog QPushButton:disabled {{ color: {p['icon_disabled']}; border: 1px solid {p['border']}; }}
+QFrame#SettingsDialog QPushButton#SettingsChoice:checked {{ background: {p['accent']}; color: {p['surface']}; border: 1px solid {p['accent']}; }}
+QFrame#SettingsDialog QPushButton#SettingsChoice:checked:hover {{ background: {blend(p['accent'], 0.85, '#FFFFFF')}; }}
+QFrame#SettingsDialog QPushButton#SettingsChoice:checked:pressed {{ background: {blend(p['accent'], 0.7, '#000000')}; }}
 QFrame#PermissionPopover QPushButton#PermissionAllow, QFrame#ClearDataDialog QPushButton#ClearDataConfirm {{
     background: {p['accent']}; color: {p['surface']}; border: 1px solid {p['accent']};
 }}
