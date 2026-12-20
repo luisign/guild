@@ -153,6 +153,13 @@ QFrame#ClearDataDialog QPushButton#ClearDataConfirm:disabled {{
     background: {blend(p['accent'], 0.5, '#FFFFFF')}; border: 1px solid {blend(p['accent'], 0.5, '#FFFFFF')};
 }}
 
+QFrame#DownloadToast QLabel#DownloadName {{ font-size: 13px; font-weight: 600; }}
+QFrame#DownloadToast QLabel#DownloadStatus {{ color: {p['text_secondary']}; font-size: 12px; }}
+QFrame#DownloadToast QLabel#DownloadStatus[state="failed"] {{ color: {p['error']}; }}
+QFrame#DownloadToast QLabel#DownloadMore {{ color: {p['text_secondary']}; font-size: 12px; }}
+QFrame#DownloadToast QProgressBar#DownloadBar {{ background: {p['border']}; border: none; border-radius: 2px; }}
+QFrame#DownloadToast QProgressBar#DownloadBar::chunk {{ background: {p['accent']}; border-radius: 2px; }}
+
 QMenu {{ background: {p['surface']}; border: 1px solid {p['border']}; padding: 6px; }}
 QMenu::item {{ padding: 7px 24px 7px 14px; border-radius: 6px; }}
 QMenu::item:selected {{ background: {hover}; color: {p['text']}; }}
