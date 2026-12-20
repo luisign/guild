@@ -105,7 +105,12 @@ def test_a_normal_window_is_not_private(lone, pages):
 def test_the_private_window_shows_a_badge_and_says_so_in_the_title(lone, pages):
     window = lone()
     assert window.private_badge.isVisibleTo(window)
-    assert window.private_badge.text() == "Privada"
+    assert window.private_badge.text() == ""
+    assert window.private_badge.toolTip() == "Janela privada"
+    assert window.private_badge.accessibleName() == "Janela privada"
+    image = window.private_badge.pixmap().toImage()
+    drawn = sum(1 for x in range(image.width()) for y in range(image.height()) if image.pixelColor(x, y).alpha() > 0)
+    assert drawn > 40
     assert window.windowTitle().endswith("Guild (privada)")
     window.navigate(pages["a"])
     assert wait_until(lambda: window.windowTitle() == "Pagina A — Guild (privada)")
