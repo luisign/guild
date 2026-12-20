@@ -824,8 +824,8 @@ class MainWindow(QMainWindow):
     def _update_security(self) -> None:
         state = security_state(
             self.view.url().scheme(),
-            certificate_rejected=self.page.error_kind == ERROR_CERTIFICATE,
-            load_failed=self.page.error_kind == ERROR_NETWORK,
+            certificate_rejected=self.page.displayed_error == ERROR_CERTIFICATE,
+            load_failed=self.page.displayed_error == ERROR_NETWORK,
         )
         if state == NEUTRAL:
             self.security_label.hide()
