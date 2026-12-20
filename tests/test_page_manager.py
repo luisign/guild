@@ -6,7 +6,6 @@ pytest.importorskip("PySide6.QtWebEngineWidgets")
 
 from PySide6.QtCore import Qt
 from PySide6.QtTest import QTest
-
 from guild.ui.main_window import MainWindow
 from tests.helpers import click, element_center, make_page, run_js, serve_directory, show_and_settle, wait_until
 
@@ -411,3 +410,40 @@ def test_ordinary_pages_have_no_restored_address(window, tmp_path):
     assert wait_until(lambda: window.page.title() == "R")
     assert window.manager.take_restored_url(window.manager.current_id) is None
     assert window.manager.take_restored_url(12345) is None
+
+def test_node_of_finds_the_node_that_owns_a_page(window, tmp_path):
+    root = window.manager.current_id
+    child = window.manager.open_page("about:blank", parent_id=root)
+    assert window.manager.node_of(window.manager.page_of(root)) == root
+    assert window.manager.node_of(window.manager.page_of(child)) == child
+    other = MainWindow()
+    try:
+        assert window.manager.node_of(other.manager.current_page) is None
+    finally:
+        other.close()
+    assert window.manager.node_of(None) is None
+    window.manager.close_page(child)
+    assert window.manager.node_of(window.manager.page_of(root)) == root
+
+def test_a_child_without_content_counts_as_blank(window, tmp_path):
+    root = window.manager.current_id
+    assert not window.manager.is_blank_child(root)
+    child = window.manager.open_page("about:blank", parent_id=root)
+    assert window.manager.is_blank_child(child)
+    assert wait_until(lambda: window.page.url().toString() == "about:blank")
+    assert window.manager.is_blank_child(child)
+    window.manager.page_of(child).load(make_page(tmp_path, "c.html", "Conteudo"))
+    assert wait_until(lambda: window.manager.page_of(child).title() == "Conteudo")
+    assert not window.manager.is_blank_child(child)
+
+def test_a_child_that_has_not_started_loading_counts_as_blank(window):
+    root = window.manager.current_id
+    child = window.manager.open_page("https://example.invalid/", parent_id=root, load=False)
+    assert window.manager.is_blank_child(child)
+
+def test_blank_child_is_false_for_unknown_or_closed_nodes(window):
+    root = window.manager.current_id
+    child = window.manager.open_page("about:blank", parent_id=root)
+    window.manager.close_page(child)
+    assert not window.manager.is_blank_child(child)
+    assert not window.manager.is_blank_child(9999)
