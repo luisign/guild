@@ -1,7 +1,5 @@
 from __future__ import annotations
-
 import json
-
 from PySide6.QtCore import QTimer, QUrl, Signal
 from PySide6.QtWebEngineCore import (
     QWebEngineLoadingInfo,
@@ -35,9 +33,12 @@ class BrowserPage(QWebEnginePage):
         else:
             super().__init__(profile, parent)
         self.error_kind: str | None = ERROR_NONE
+        self.displayed_error: str | None = ERROR_NONE
+        self._error_url = QUrl()
 
         self.certificateError.connect(self._on_certificate_error)
         self.loadingChanged.connect(self._on_loading_changed)
+        self.urlChanged.connect(self._on_url_changed)
         self.newWindowRequested.connect(self._on_new_window_requested)
 
     def _on_certificate_error(self, error) -> None:
@@ -48,11 +49,23 @@ class BrowserPage(QWebEnginePage):
             self.error_kind = kind
             self.error_changed.emit()
 
+    def _set_displayed_error(self, kind: str | None, url: QUrl | None = None) -> None:
+        self._error_url = QUrl() if url is None else url
+        if kind != self.displayed_error:
+            self.displayed_error = kind
+            self.error_changed.emit()
+
+    def _on_url_changed(self, url: QUrl) -> None:
+        if url != self._error_url:
+            self._set_displayed_error(ERROR_NONE)
+
     def _on_loading_changed(self, info: QWebEngineLoadingInfo) -> None:
         status = info.status()
         if status == QWebEngineLoadingInfo.LoadStatus.LoadStartedStatus:
             self._set_error_kind(ERROR_NONE)
             return
+        if status == QWebEngineLoadingInfo.LoadStatus.LoadSucceededStatus:
+            self._set_displayed_error(ERROR_NONE)
         if status != QWebEngineLoadingInfo.LoadStatus.LoadFailedStatus:
             return
         if info.errorCode() == _ERR_ABORTED:
@@ -64,14 +77,16 @@ class BrowserPage(QWebEnginePage):
             kind = ERROR_NETWORK
         else:
             return
-        self._show_error_page(kind, info.errorString(), info.url().toString())
+        self._show_error_page(kind, info.errorString(), info.url())
 
-    def _show_error_page(self, kind: str, error_string: str, url: str) -> None:
+    def _show_error_page(self, kind: str, error_string: str, url: QUrl) -> None:
+        self._set_displayed_error(kind, url)
         self._set_error_kind(kind)
+        text = url.toString()
         if kind == ERROR_CERTIFICATE:
-            html = render_certificate_error(url, error_string)
+            html = render_certificate_error(text, error_string)
         else:
-            html = render_network_error(url, error_string)
+            html = render_network_error(text, error_string)
         script = f"document.open();document.write({json.dumps(html)});document.close();0"
         QTimer.singleShot(0, self, lambda: self.runJavaScript(script))
 
