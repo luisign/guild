@@ -9,7 +9,8 @@ pytest.importorskip("PySide6.QtWebEngineWidgets")
 
 from PySide6.QtCore import Qt, QUrl, qInstallMessageHandler
 from PySide6.QtTest import QTest
-from guild.ui.browser_page import ERROR_CERTIFICATE, ERROR_NETWORK
+from PySide6.QtWebEngineCore import QWebEngineLoadingInfo
+from guild.ui.browser_page import ERROR_CERTIFICATE, ERROR_NETWORK, BrowserPage
 from guild.ui.main_window import MainWindow
 from tests.helpers import (
     click,
@@ -230,3 +231,157 @@ def test_window_accepts_off_the_record_profile(app, tmp_path):
     finally:
         qInstallMessageHandler(previous)
     assert not [m for m in messages if "Release of profile" in m]
+
+LoadStatus = QWebEngineLoadingInfo.LoadStatus
+
+class FakeInfo:
+    def __init__(self, status):
+        self._status = status
+
+    def status(self):
+        return self._status
+
+def shown(page, kind, address="https://a.example/"):
+    page._show_error_page(kind, "net::ERR_X", QUrl(address))
+
+def test_a_new_page_has_no_error_displayed(app):
+    page = BrowserPage()
+    assert page.displayed_error is None
+    assert page.error_kind is None
+
+def test_showing_an_error_page_records_what_is_displayed_and_announces_it(app):
+    page = BrowserPage()
+    changes = []
+    page.error_changed.connect(lambda: changes.append(page.displayed_error))
+    shown(page, ERROR_CERTIFICATE)
+    assert page.displayed_error == ERROR_CERTIFICATE
+    assert page.error_kind == ERROR_CERTIFICATE
+    assert changes[0] == ERROR_CERTIFICATE
+
+def test_a_network_error_is_displayed_as_such(app):
+    page = BrowserPage()
+    shown(page, ERROR_NETWORK)
+    assert page.displayed_error == ERROR_NETWORK
+
+def test_starting_a_load_clears_the_error_kind_but_not_what_is_displayed(app):
+    page = BrowserPage()
+    shown(page, ERROR_CERTIFICATE)
+    page._on_loading_changed(FakeInfo(LoadStatus.LoadStartedStatus))
+    assert page.error_kind is None
+    assert page.displayed_error == ERROR_CERTIFICATE
+
+def test_a_stopped_load_keeps_the_error_on_display(app):
+    page = BrowserPage()
+    shown(page, ERROR_CERTIFICATE)
+    page._on_loading_changed(FakeInfo(LoadStatus.LoadStartedStatus))
+    page._on_loading_changed(FakeInfo(LoadStatus.LoadStoppedStatus))
+    assert page.displayed_error == ERROR_CERTIFICATE
+
+def test_a_successful_load_clears_what_is_displayed_and_announces_it(app):
+    page = BrowserPage()
+    shown(page, ERROR_NETWORK)
+    changes = []
+    page.error_changed.connect(lambda: changes.append(page.displayed_error))
+    page._on_loading_changed(FakeInfo(LoadStatus.LoadSucceededStatus))
+    assert page.displayed_error is None
+    assert changes == [None]
+
+def test_a_success_with_nothing_displayed_announces_nothing(app):
+    page = BrowserPage()
+    changes = []
+    page.error_changed.connect(lambda: changes.append(1))
+    page._on_loading_changed(FakeInfo(LoadStatus.LoadSucceededStatus))
+    assert changes == []
+
+def test_the_same_address_keeps_the_error_on_display(app):
+    page = BrowserPage()
+    shown(page, ERROR_CERTIFICATE, "https://a.example/")
+    page._on_url_changed(QUrl("https://a.example/"))
+    assert page.displayed_error == ERROR_CERTIFICATE
+
+def test_another_address_clears_what_is_displayed_and_announces_it(app):
+    page = BrowserPage()
+    shown(page, ERROR_CERTIFICATE, "https://a.example/")
+    changes = []
+    page.error_changed.connect(lambda: changes.append(page.displayed_error))
+    page._on_url_changed(QUrl("https://b.example/"))
+    assert page.displayed_error is None
+    assert changes == [None]
+
+def test_an_address_change_with_nothing_displayed_announces_nothing(app):
+    page = BrowserPage()
+    changes = []
+    page.error_changed.connect(lambda: changes.append(1))
+    page._on_url_changed(QUrl("https://b.example/"))
+    assert changes == []
+
+def test_a_second_error_replaces_the_first_and_remembers_its_own_address(app):
+    page = BrowserPage()
+    shown(page, ERROR_CERTIFICATE, "https://a.example/")
+    shown(page, ERROR_NETWORK, "https://b.example/")
+    assert page.displayed_error == ERROR_NETWORK
+    page._on_url_changed(QUrl("https://a.example/"))
+    assert page.displayed_error is None
+    shown(page, ERROR_NETWORK, "https://b.example/")
+    page._on_url_changed(QUrl("https://b.example/"))
+    assert page.displayed_error == ERROR_NETWORK
+
+def test_the_badge_follows_the_error_on_display_not_the_error_of_the_current_load(window, tmp_path):
+    (tmp_path / "index.html").write_text("<title>Local HTTP</title>ok", encoding="utf-8")
+    server, port = serve_directory(tmp_path)
+    try:
+        window.navigate(f"http://127.0.0.1:{port}/index.html")
+        assert wait_until(lambda: window.page.title() == "Local HTTP")
+        assert window.security_label.text() == "Não seguro"
+        window.page.displayed_error = ERROR_CERTIFICATE
+        window._update_security()
+        assert window.security_label.property("state") == "error"
+        assert window.security_label.text() == "Certificado inválido"
+        window.page.displayed_error = ERROR_NETWORK
+        window._update_security()
+        assert window.security_label.isHidden()
+        window.page.displayed_error = None
+        window.page.error_kind = ERROR_CERTIFICATE
+        window._update_security()
+        assert window.security_label.property("state") == "insecure"
+        window.page.error_kind = ERROR_NETWORK
+        window._update_security()
+        assert window.security_label.isVisible()
+        assert window.security_label.text() == "Não seguro"
+    finally:
+        server.shutdown()
+
+class FailedInfo(FakeInfo):
+    def __init__(self, domain, address, code=-200, text="net::ERR_CERT_DATE_INVALID"):
+        super().__init__(LoadStatus.LoadFailedStatus)
+        self._domain = domain
+        self._address = address
+        self._code = code
+        self._text = text
+
+    def errorDomain(self):
+        return self._domain
+
+    def errorCode(self):
+        return self._code
+
+    def errorString(self):
+        return self._text
+
+    def url(self):
+        return QUrl(self._address)
+
+def test_the_error_page_uses_the_address_reported_by_the_failure(app):
+    page = BrowserPage()
+    assert page.url() != QUrl("https://failed.example/")
+    page._on_loading_changed(FailedInfo(QWebEngineLoadingInfo.ErrorDomain.CertificateErrorDomain, "https://failed.example/"))
+    assert page.displayed_error == ERROR_CERTIFICATE
+    assert page._error_url == QUrl("https://failed.example/")
+
+def test_a_network_failure_reports_its_own_address_too(app):
+    page = BrowserPage()
+    page._on_loading_changed(
+        FailedInfo(QWebEngineLoadingInfo.ErrorDomain.ConnectionErrorDomain, "http://down.example/", -102, "net::ERR_CONNECTION_REFUSED")
+    )
+    assert page.displayed_error == ERROR_NETWORK
+    assert page._error_url == QUrl("http://down.example/")
