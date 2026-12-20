@@ -22,10 +22,11 @@ from PySide6.QtWidgets import (
 
 from guild.core.history_recorder import HistoryRecorder
 from guild.core.data_cleaner import DataCleaner
-from guild.core.downloads import DownloadController, default_download_folder
+from guild.core.downloads import DownloadController
 from guild.core.page_manager import PageManager
 from guild.core.permissions import origin_label, phrase_for
 from guild.core.session import SessionSnapshot
+from guild.core.settings import Settings
 from guild.core.storage import NullStorage
 from guild.ui.browser_page import ERROR_CERTIFICATE, ERROR_NETWORK
 from guild.ui import icons, theme
@@ -38,10 +39,11 @@ from guild.ui.list_panel import PanelScrim
 from guild.ui.map_button import MapButton
 from guild.ui.map_view import MapView
 from guild.ui.permission_popover import PermissionPopover
+from guild.ui.settings_dialog import SettingsDialog
 from guild.ui.window_chrome import DragArea, TopBar, WindowChrome
 from guild.utils.constants import APP_NAME, BLANK_URL
 from guild.utils.security import ERROR, INSECURE, NEUTRAL, SECURE, security_state
-from guild.utils.url_utils import DEFAULT_SEARCH_URL, is_saveable_url, resolve_input
+from guild.utils.url_utils import is_saveable_url, resolve_input
 
 logger = logging.getLogger("guild.window")
 
@@ -84,16 +86,18 @@ class MainWindow(QMainWindow):
     def __init__(
         self,
         start_url: str = BLANK_URL,
-        search_template: str = DEFAULT_SEARCH_URL,
+        search_template: str | None = None,
         profile: QWebEngineProfile | None = None,
         start_request: QWebEngineNewWindowRequest | None = None,
         session: SessionSnapshot | None = None,
         storage=None,
         private: bool = False,
         download_folder: Callable[[], Path] | None = None,
+        settings: Settings | None = None,
     ):
         super().__init__()
-        self._download_folder = download_folder or default_download_folder
+        self.settings = settings if settings is not None else Settings()
+        self._download_folder = download_folder or self.settings.download_folder
         self._search_template = search_template
         self._loading = False
         self._private = private
@@ -230,6 +234,7 @@ class MainWindow(QMainWindow):
         )
         self.find_bar = FindBar(central)
         self.clear_dialog = ClearDataDialog(central)
+        self.settings_dialog = SettingsDialog(self.settings, self._private, central)
         self.permission_popover = PermissionPopover(central)
         self.download_toast = DownloadToast(central)
         self.content.installEventFilter(self)
@@ -246,7 +251,7 @@ class MainWindow(QMainWindow):
             ("Nova janela privada\tCtrl+Shift+N", self.open_private_window),
             None,
             ("Limpar dados de navegação\tCtrl+Shift+Delete", self._deferred(self.open_clear_data_dialog)),
-            ("Configurações\tCtrl+,", None),
+            ("Configurações\tCtrl+,", self._deferred(self.open_settings_dialog)),
         ]
         for entry in entries:
             if entry is None:
@@ -291,6 +296,8 @@ class MainWindow(QMainWindow):
         self.panel_scrim.pressed.connect(self._on_scrim_pressed)
         self.clear_dialog.confirmed.connect(self._confirm_clear_data)
         self.clear_dialog.dismissed.connect(self.close_clear_dialog)
+        self.settings_dialog.dismissed.connect(self.close_settings_dialog)
+        self.settings_dialog.clear_data_requested.connect(self.open_clear_data_dialog)
         for panel in (self.history_panel, self.bookmarks_panel):
             panel.open_requested.connect(self._open_from_panel)
             panel.close_requested.connect(self.dismiss_panels)
@@ -337,6 +344,7 @@ class MainWindow(QMainWindow):
             "Ctrl+H": self.toggle_history,
             "Ctrl+Shift+O": self.toggle_bookmarks,
             "Ctrl+Shift+Delete": self.open_clear_data_dialog,
+            "Ctrl+,": self.open_settings_dialog,
             "Ctrl+D": self.toggle_bookmark,
             "Ctrl+W": self.close_current_page,
             "Ctrl+Tab": lambda: self.manager.activate_neighbor(1),
@@ -349,7 +357,7 @@ class MainWindow(QMainWindow):
             self.shortcuts[sequence] = shortcut
 
     def navigate(self, text: str) -> None:
-        url = resolve_input(text, self._search_template)
+        url = resolve_input(text, self._search_template or self.settings.search_template())
         if url is None:
             return
         self.view.load(QUrl(url))
@@ -466,7 +474,7 @@ class MainWindow(QMainWindow):
     def _sync_permission_popover(self) -> None:
         node_id = self.manager.current_id
         permission = None if node_id is None else self.manager.permissions.current(node_id)
-        if permission is None or self.in_map_mode or self.visible_panel is not None or self.clear_dialog.isVisible():
+        if permission is None or self.in_map_mode or self.visible_panel is not None or self.visible_dialog is not None:
             self.permission_popover.hide()
             return
         self.permission_popover.show_request(
@@ -492,11 +500,50 @@ class MainWindow(QMainWindow):
         if not self.in_map_mode:
             self.view.setFocus()
 
+    @property
+    def visible_dialog(self):
+        for dialog in (self.clear_dialog, self.settings_dialog):
+            if dialog.isVisible():
+                return dialog
+        return None
+
+    def open_settings_dialog(self) -> None:
+        if self.settings_dialog.isVisible():
+            return
+        self.find_bar.close_bar()
+        self.close_panels()
+        self.clear_dialog.hide()
+        self.panel_scrim.show()
+        self._place_settings_dialog()
+        self.settings_dialog.show()
+        self.settings_dialog.raise_()
+        self.settings_dialog.focus_default()
+        self._sync_permission_popover()
+
+    def _place_settings_dialog(self) -> None:
+        dialog = self.settings_dialog
+        area = self.content.geometry()
+        self.panel_scrim.setGeometry(self._body.rect())
+        self.panel_scrim.raise_()
+        dialog.fit_to(area.width() - 24 + dialog._pad * 2, area.height() - 32 + dialog._pad * 2)
+        dialog.move(area.center().x() - dialog.width() // 2, area.top() + 24 - dialog._pad)
+        dialog.raise_()
+
+    def close_settings_dialog(self) -> None:
+        if not self.settings_dialog.isVisible():
+            return
+        self.settings_dialog.hide()
+        self.panel_scrim.hide()
+        if not self.in_map_mode:
+            self.view.setFocus()
+        self._sync_permission_popover()
+
     def open_clear_data_dialog(self) -> None:
         if self._private or self.clear_dialog.isVisible():
             return
         self.find_bar.close_bar()
         self.close_panels()
+        self.settings_dialog.hide()
         self.clear_dialog.show_confirmation()
         self.panel_scrim.show()
         self._place_clear_dialog()
@@ -531,8 +578,11 @@ class MainWindow(QMainWindow):
         self._sync_permission_popover()
 
     def _on_scrim_pressed(self) -> None:
-        if self.clear_dialog.isVisible():
+        dialog = self.visible_dialog
+        if dialog is self.clear_dialog:
             self.close_clear_dialog()
+        elif dialog is self.settings_dialog:
+            self.close_settings_dialog()
         else:
             self.dismiss_panels()
 
@@ -557,6 +607,8 @@ class MainWindow(QMainWindow):
             self._place_panels()
             if self.clear_dialog.isVisible():
                 self._place_clear_dialog()
+            if self.settings_dialog.isVisible():
+                self._place_settings_dialog()
             if self.permission_popover.isVisible():
                 self._place_permission_popover()
             if self.download_toast.isVisible():
@@ -591,6 +643,7 @@ class MainWindow(QMainWindow):
     def _open_panel(self, panel) -> None:
         self.find_bar.close_bar()
         self.clear_dialog.hide()
+        self.settings_dialog.hide()
         for other in (self.history_panel, self.bookmarks_panel):
             if other is not panel:
                 other.close_panel()
@@ -626,7 +679,7 @@ class MainWindow(QMainWindow):
             self.view.setFocus()
 
     def _on_panel_closed(self) -> None:
-        if self.visible_panel is None and not self.clear_dialog.isVisible():
+        if self.visible_panel is None and self.visible_dialog is None:
             self.panel_scrim.hide()
         self._sync_permission_popover()
 
