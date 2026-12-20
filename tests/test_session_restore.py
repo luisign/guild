@@ -1,11 +1,9 @@
 import sqlite3
-
 import pytest
 
 pytest.importorskip("PySide6.QtWebEngineWidgets")
 
 from PySide6.QtTest import QTest
-
 from guild.core.session import SessionPage, SessionSnapshot
 from guild.core.storage import NullStorage, Storage
 from guild.ui.browser_page import ERROR_NETWORK
@@ -71,7 +69,7 @@ def test_a_map_survives_closing_and_reopening(launch, pages, db_path):
     assert restored.manager.is_pending(a) and restored.manager.is_pending(c)
     assert not restored.manager.is_pending(b)
     assert wait_until(lambda: restored.page.title() == "Pagina B")
-    assert restored.address.text() == pages["b"]
+    assert wait_until(lambda: restored.address.text() == pages["b"])
     assert not graph.has_unseen
 
 def test_restored_pages_show_their_saved_titles_in_the_map_without_loading(launch, pages):
