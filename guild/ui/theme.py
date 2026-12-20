@@ -68,7 +68,6 @@ def stylesheet(effects: bool | None = None) -> str:
     return f"""
 QMainWindow {{ background: {window_bg}; }}
 QMainWindow[translucent="true"] {{ background: transparent; }}
-QWidget#WindowBody {{ background: {window_bg}; }}
 QWidget {{ color: {p['text']}; font-size: 13px; }}
 QToolTip {{ background: {p['surface']}; color: {p['text']}; border: 1px solid {p['border']}; padding: 4px 6px; }}
 
