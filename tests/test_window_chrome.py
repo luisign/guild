@@ -6,7 +6,6 @@ from PySide6.QtCore import QEvent, QPoint, QSize, Qt
 from PySide6.QtGui import QEnterEvent, QImage, QRegion, QWindow
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QWidget
-
 from guild.ui.main_window import MainWindow
 from guild.ui.theme import effects_enabled
 from guild.ui.window_chrome import (
@@ -14,12 +13,15 @@ from guild.ui.window_chrome import (
     RESIZE_CORNER,
     RESIZE_MARGIN,
     WINDOW_MARGIN,
+    WINDOW_RADIUS,
     DragArea,
+    RoundedBody,
     TopBar,
     WindowChrome,
     cursor_for,
     grip_metrics,
     grip_rect,
+    rounded_region,
 )
 from tests.helpers import show_and_settle, wait_until
 
@@ -28,14 +30,19 @@ RIGHT = Qt.MouseButton.RightButton
 NO_MOD = Qt.KeyboardModifier.NoModifier
 Edge = Qt.Edge
 
+def release(win) -> None:
+    win.close()
+    win.deleteLater()
+    QTest.qWait(50)
+    QApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+
 @pytest.fixture
 def window(app):
     win = MainWindow()
     win.resize(1000, 700)
     show_and_settle(win)
     yield win
-    win.close()
-    QTest.qWait(50)
+    release(win)
 
 @pytest.fixture
 def calls(monkeypatch):
@@ -340,3 +347,143 @@ def test_double_click_on_the_bar_does_not_leave_full_screen(window, calls):
     QTest.qWait(200)
     assert window.isFullScreen()
     window.showNormal()
+
+def render_frame(window) -> QImage:
+    frame = window.chrome.frame
+    image = QImage(frame.size(), QImage.Format.Format_ARGB32_Premultiplied)
+    image.fill(Qt.GlobalColor.transparent)
+    frame.render(image, QPoint(0, 0), QRegion(), QWidget.RenderFlag.DrawChildren)
+    return image
+
+def test_the_region_of_a_rounded_body_cuts_the_corners_and_keeps_the_rest():
+    region = rounded_region(QSize(200, 120), 16)
+    assert not region.contains(QPoint(0, 0))
+    assert not region.contains(QPoint(199, 0))
+    assert not region.contains(QPoint(0, 119))
+    assert not region.contains(QPoint(199, 119))
+    assert not region.contains(QPoint(2, 2))
+    assert region.contains(QPoint(100, 60))
+    assert region.contains(QPoint(16, 1))
+    assert region.contains(QPoint(1, 60))
+    assert not region.contains(QPoint(100, 0))
+    assert not region.contains(QPoint(0, 60))
+    assert region.contains(QPoint(100, 118))
+    assert region.contains(QPoint(198, 60))
+
+def test_a_bigger_radius_cuts_more_of_the_corner():
+    small = rounded_region(QSize(200, 120), 8)
+    big = rounded_region(QSize(200, 120), 24)
+    assert small.contains(QPoint(5, 5)) and not big.contains(QPoint(5, 5))
+    assert small.contains(QPoint(8, 3)) and not big.contains(QPoint(8, 3))
+
+def test_the_body_has_rounded_corners_and_the_frame_follows(window):
+    body = window.chrome.body
+    assert isinstance(body, RoundedBody)
+    assert body is window.chrome.frame.findChild(QWidget, "WindowBody")
+    assert body.radius == WINDOW_RADIUS
+    assert window.chrome.frame.radius == WINDOW_RADIUS
+    assert not body.mask().isEmpty()
+    mask = body.mask()
+    assert not mask.contains(QPoint(0, 0))
+    assert not mask.contains(QPoint(body.width() - 1, body.height() - 1))
+    assert mask.contains(QPoint(body.width() // 2, body.height() // 2))
+    assert mask.contains(QPoint(WINDOW_RADIUS, 1))
+
+def test_the_rounded_corners_follow_the_window_size(window):
+    window.resize(820, 540)
+    body = window.chrome.body
+    assert wait_until(lambda: body.width() == 820 - 2 * WINDOW_MARGIN, 3000)
+    mask = body.mask()
+    assert not mask.contains(QPoint(body.width() - 1, body.height() - 1))
+    assert mask.contains(QPoint(body.width() - 1 - WINDOW_RADIUS, body.height() - 2))
+    assert mask.boundingRect().size() == QSize(body.width() - 2, body.height() - 2)
+
+def test_the_four_corners_of_the_page_are_see_through_and_the_edges_are_not(window):
+    image = render_frame(window)
+    left, top = WINDOW_MARGIN, WINDOW_MARGIN
+    right, bottom = window.width() - WINDOW_MARGIN - 1, window.height() - WINDOW_MARGIN - 1
+    for x, y in ((left, top), (right, top), (left, bottom), (right, bottom)):
+        assert image.pixelColor(x, y).alpha() < 128, (x, y)
+    middle_x, middle_y = window.width() // 2, window.height() // 2
+    for x, y in ((left, middle_y), (right, middle_y), (middle_x, bottom)):
+        assert image.pixelColor(x, y).alpha() == 255, (x, y)
+    assert image.pixelColor(left + WINDOW_RADIUS, top + 1).alpha() == 255
+    assert image.pixelColor(left + 1, top + WINDOW_RADIUS).alpha() == 255
+
+def test_the_shadow_follows_the_curve_of_the_corner(window):
+    if not effects_enabled():
+        pytest.skip("sem efeitos não há sombra")
+    image = render_frame(window)
+    straight = image.pixelColor(WINDOW_MARGIN - 1, window.height() // 2).alpha()
+    corner = image.pixelColor(WINDOW_MARGIN - 1, WINDOW_MARGIN - 1).alpha()
+    assert straight > 0
+    assert corner * 2 < straight
+    far = image.pixelColor(WINDOW_MARGIN - 1, WINDOW_MARGIN + WINDOW_RADIUS).alpha()
+    assert far > corner
+
+def test_the_edge_of_the_curve_is_smooth_not_stair_stepped(window, monkeypatch):
+    monkeypatch.setenv("GUILD_NO_EFFECTS", "1")
+    image = render_frame(window)
+    soft = 0
+    for x in range(WINDOW_MARGIN, WINDOW_MARGIN + WINDOW_RADIUS):
+        for y in range(WINDOW_MARGIN, WINDOW_MARGIN + WINDOW_RADIUS):
+            if 0 < image.pixelColor(x, y).alpha() < 255:
+                soft += 1
+    assert soft >= 6
+
+def test_the_corners_become_square_when_maximized_and_round_again_after_restore(window):
+    window.showMaximized()
+    body = window.chrome.body
+    assert wait_until(lambda: body.radius == 0 and window.chrome.frame.radius == 0, 3000)
+    assert body.mask().isEmpty()
+    window.showNormal()
+    assert wait_until(lambda: body.radius == WINDOW_RADIUS and window.chrome.frame.radius == WINDOW_RADIUS, 3000)
+    assert not body.mask().isEmpty()
+    assert not body.mask().contains(QPoint(0, 0))
+
+def test_the_corners_become_square_in_full_screen(window):
+    window.showFullScreen()
+    assert wait_until(lambda: window.chrome.body.radius == 0, 3000)
+    assert window.chrome.body.mask().isEmpty()
+    window.showNormal()
+    assert wait_until(lambda: window.chrome.body.radius == WINDOW_RADIUS, 3000)
+
+def test_a_private_window_has_the_same_rounded_corners(app):
+    from guild.ui.browser_profile import create_private_profile
+
+    win = MainWindow(profile=create_private_profile(), private=True)
+    win.resize(900, 600)
+    show_and_settle(win)
+    assert win.chrome.body.radius == WINDOW_RADIUS
+    assert not win.chrome.body.mask().contains(QPoint(0, 0))
+    release(win)
+
+def test_without_a_margin_nothing_is_rounded(app):
+    win = MainWindow()
+    chrome = WindowChrome(win, TopBar(), margin=0)
+    body = RoundedBody()
+    assert chrome.wrap(body) is body
+    assert chrome.body is None
+    assert body.radius == 0
+    assert body.mask().isEmpty()
+    release(win)
+
+def test_a_plain_widget_can_still_be_wrapped_and_keeps_square_corners(app):
+    win = MainWindow()
+    chrome = WindowChrome(win, TopBar(), margin=WINDOW_MARGIN)
+    body = QWidget()
+    frame = chrome.wrap(body)
+    assert chrome.body is None
+    assert chrome.frame is frame
+    assert frame.radius == chrome.current_radius()
+    release(win)
+
+def test_the_radius_of_a_body_can_be_set_and_cleared(app):
+    body = RoundedBody()
+    body.resize(120, 80)
+    body.set_radius(12)
+    assert not body.mask().isEmpty()
+    body.set_radius(12)
+    assert body.radius == 12
+    body.set_radius(0)
+    assert body.mask().isEmpty()
