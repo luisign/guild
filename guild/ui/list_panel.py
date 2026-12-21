@@ -18,6 +18,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from guild.i18n import tr
 from guild.ui import icons, theme
 from guild.ui.glass import GlassFrame
 
@@ -209,23 +210,28 @@ class ListPanel(GlassFrame):
     heading = ""
     search_hint = ""
     empty_message = ""
-    unavailable_message = "O armazenamento de dados não está disponível nesta execução."
+    _unavailable_override: str | None = None
     panel_width = 460
     panel_height = 440
+
+    @property
+    def unavailable_message(self) -> str:
+        if self._unavailable_override is not None:
+            return self._unavailable_override
+        return tr("panel.unavailable")
 
     def __init__(self, storage, parent=None, unavailable_message: str | None = None):
         super().__init__(parent, radius=14.0)
         self.setObjectName("ListPanel")
         self._storage = storage
-        if unavailable_message is not None:
-            self.unavailable_message = unavailable_message
+        self._unavailable_override = unavailable_message
         self._rows: list[PanelRow] = []
 
         self.heading_label = QLabel(self.heading)
         self.heading_label.setObjectName("PanelHeading")
         self.close_button = QToolButton()
         icons.bind(self.close_button, "close", 18)
-        self.close_button.setToolTip("Fechar (Esc)")
+        self.close_button.setToolTip(tr("panel.close"))
         self.close_button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
 
         self.header_layout = QHBoxLayout()
@@ -292,7 +298,7 @@ class ListPanel(GlassFrame):
         if not self._storage.persistent:
             self.empty_label.setText(self.unavailable_message)
         elif query.strip():
-            self.empty_label.setText("Nenhum resultado para a pesquisa.")
+            self.empty_label.setText(tr("panel.no_results"))
         else:
             self.empty_label.setText(self.empty_message)
         self.list.setVisible(bool(rows))
