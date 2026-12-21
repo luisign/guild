@@ -6,11 +6,10 @@ from PySide6.QtCore import QPoint, Qt
 from PySide6.QtTest import QTest
 from PySide6.QtWebEngineCore import QWebEnginePermission, QWebEngineProfile
 from shiboken6 import delete as delete_qobject
-
-from guild.core.permissions import LOCAL_ORIGIN_LABEL
 from guild.ui.browser_profile import create_normal_profile, create_private_profile
 from guild.ui.main_window import MainWindow
 from guild.ui.window_manager import WindowManager
+from guild.i18n import tr
 from tests.helpers import make_page, run_js, serve_directory, show_and_settle, wait_until
 from tests.test_permissions import FakePermission
 
@@ -304,7 +303,7 @@ def test_a_local_file_is_named_as_a_local_page(make_window, tmp_path):
     window = make_window(make_page(tmp_path, "local.html", "Local"), scripted=False)
     window.manager.permissions.add(window.manager.current_id, FakePermission(origin="file:///"))
     assert window.permission_popover.isVisible()
-    assert window.permission_popover.message.text() == f"<b>{LOCAL_ORIGIN_LABEL}</b> quer mostrar notificações"
+    assert window.permission_popover.message.text() == f"<b>{tr("permission.local_origin")}</b> quer mostrar notificações"
 
 def test_an_answer_with_no_current_page_is_harmless(make_window, site):
     window = make_window(f"{site[0]}/a.html")
