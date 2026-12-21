@@ -147,6 +147,7 @@ class MainWindow(QMainWindow):
 
     def _build_ui(self) -> None:
         self.setStyleSheet(theme.stylesheet())
+        theme.notifier.changed.connect(self._on_theme_changed)
 
         self.back_button = self._make_button("back", "Voltar (Alt+←)")
         self.forward_button = self._make_button("forward", "Avançar (Alt+→)")
@@ -155,7 +156,7 @@ class MainWindow(QMainWindow):
 
         self.map_button = MapButton()
         self.map_button.setObjectName("MapButton")
-        self.map_button.setIcon(icons.icon("map", 20))
+        icons.bind(self.map_button, "map", 20)
         self.map_button.setIconSize(QSize(20, 20))
         self.map_button.setAccessibleName("Mapa de navegação")
         self.map_button.setCheckable(True)
@@ -200,7 +201,7 @@ class MainWindow(QMainWindow):
         bar.addWidget(DragArea())
         self.private_badge = QLabel()
         self.private_badge.setObjectName("PrivateBadge")
-        self.private_badge.setPixmap(icons.pixmap("private", theme.PALETTE["text"], 20))
+        icons.bind_label(self.private_badge, "private", "text", 20)
         self.private_badge.setToolTip(PRIVATE_BADGE_TIP)
         self.private_badge.setAccessibleName(PRIVATE_BADGE_TIP)
         self.private_badge.setVisible(self._private)
@@ -276,7 +277,7 @@ class MainWindow(QMainWindow):
     @staticmethod
     def _make_button(icon_name: str, tooltip: str, size: int = 20) -> QToolButton:
         button = QToolButton()
-        button.setIcon(icons.icon(icon_name, size))
+        icons.bind(button, icon_name, size)
         button.setIconSize(QSize(size, size))
         button.setToolTip(tooltip)
         return button
@@ -741,10 +742,10 @@ class MainWindow(QMainWindow):
         self._bookmarked = bookmarked
         self.star_button.setEnabled(usable)
         if bookmarked:
-            self.star_button.setIcon(icons.tinted_icon("star_filled", theme.PALETTE["accent"], 18))
+            icons.bind(self.star_button, "star_filled", 18, "accent")
             self.star_button.setToolTip("Remover dos favoritos (Ctrl+D)")
         else:
-            self.star_button.setIcon(icons.icon("star", 18))
+            icons.bind(self.star_button, "star", 18)
             if self._private:
                 self.star_button.setToolTip(PRIVATE_STAR_MESSAGE)
             elif not self._storage.persistent:
@@ -820,8 +821,14 @@ class MainWindow(QMainWindow):
 
     def _set_reload_mode(self, mode: str, tooltip: str) -> None:
         self.reload_button.setProperty("mode", mode)
-        self.reload_button.setIcon(icons.icon(mode))
+        icons.bind(self.reload_button, mode)
         self.reload_button.setToolTip(tooltip)
+
+    def _on_theme_changed(self) -> None:
+        self.setStyleSheet(theme.stylesheet())
+        palette = self.address.palette()
+        palette.setColor(QPalette.ColorRole.PlaceholderText, QColor(theme.PALETTE["text_secondary"]))
+        self.address.setPalette(palette)
 
     def _on_address_focus_changed(self, focused: bool) -> None:
         if focused:
@@ -843,11 +850,12 @@ class MainWindow(QMainWindow):
         text, tooltip = _SECURITY_BADGES[state]
         self.security_label.setProperty("state", state)
         if text:
+            icons.unbind_label(self.security_label)
             self.security_label.setPixmap(QPixmap())
             self.security_label.setText(text)
         else:
             self.security_label.setText("")
-            self.security_label.setPixmap(icons.pixmap("lock", theme.PALETTE["secure"], 16))
+            icons.bind_label(self.security_label, "lock", "secure", 16)
         self.security_label.setToolTip(tooltip)
         style = self.security_label.style()
         style.unpolish(self.security_label)
