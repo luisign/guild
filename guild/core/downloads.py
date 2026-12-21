@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Callable
 from PySide6.QtCore import QObject, QStandardPaths, QTimer, Signal
 from PySide6.QtWebEngineCore import QWebEngineDownloadRequest, QWebEngineProfile
+from guild.i18n import tr
 
 logger = logging.getLogger("guild.downloads")
 
@@ -18,32 +19,32 @@ SERVER_CLOSED_EARLY = 38
 _Reason = QWebEngineDownloadRequest.DownloadInterruptReason
 _State = QWebEngineDownloadRequest.DownloadState
 
-FAILURE_TEXT = {
-    _Reason.FileFailed.value: "erro ao gravar o arquivo",
-    _Reason.FileAccessDenied.value: "sem permissão para gravar na pasta",
-    _Reason.FileNoSpace.value: "sem espaço em disco",
-    _Reason.FileNameTooLong.value: "nome de arquivo longo demais",
-    _Reason.FileTooLarge.value: "arquivo grande demais",
-    _Reason.FileVirusInfected.value: "arquivo marcado como perigoso",
-    _Reason.FileTransientError.value: "erro temporário ao gravar",
-    _Reason.FileBlocked.value: "arquivo bloqueado",
-    _Reason.FileSecurityCheckFailed.value: "verificação de segurança falhou",
-    _Reason.FileTooShort.value: "arquivo incompleto",
-    _Reason.FileHashMismatch.value: "arquivo corrompido",
-    _Reason.NetworkFailed.value: "falha de rede",
-    _Reason.NetworkTimeout.value: "tempo esgotado",
-    _Reason.NetworkDisconnected.value: "conexão perdida",
-    _Reason.NetworkServerDown.value: "servidor fora do ar",
-    _Reason.NetworkInvalidRequest.value: "pedido inválido",
-    _Reason.ServerFailed.value: "falha no servidor",
-    _Reason.ServerBadContent.value: "conteúdo inválido",
-    _Reason.ServerUnauthorized.value: "acesso não autorizado",
-    _Reason.ServerCertProblem.value: "problema no certificado do site",
-    _Reason.ServerForbidden.value: "acesso proibido pelo servidor",
-    _Reason.ServerUnreachable.value: "servidor inacessível",
-    SERVER_CLOSED_EARLY: "o servidor encerrou antes do fim",
+FAILURE_KEYS = {
+    _Reason.FileFailed.value: "download.fail.file_failed",
+    _Reason.FileAccessDenied.value: "download.fail.access_denied",
+    _Reason.FileNoSpace.value: "download.fail.no_space",
+    _Reason.FileNameTooLong.value: "download.fail.name_too_long",
+    _Reason.FileTooLarge.value: "download.fail.too_large",
+    _Reason.FileVirusInfected.value: "download.fail.virus",
+    _Reason.FileTransientError.value: "download.fail.transient",
+    _Reason.FileBlocked.value: "download.fail.blocked",
+    _Reason.FileSecurityCheckFailed.value: "download.fail.security_check",
+    _Reason.FileTooShort.value: "download.fail.too_short",
+    _Reason.FileHashMismatch.value: "download.fail.hash_mismatch",
+    _Reason.NetworkFailed.value: "download.fail.network_failed",
+    _Reason.NetworkTimeout.value: "download.fail.timeout",
+    _Reason.NetworkDisconnected.value: "download.fail.disconnected",
+    _Reason.NetworkServerDown.value: "download.fail.server_down",
+    _Reason.NetworkInvalidRequest.value: "download.fail.invalid_request",
+    _Reason.ServerFailed.value: "download.fail.server_failed",
+    _Reason.ServerBadContent.value: "download.fail.bad_content",
+    _Reason.ServerUnauthorized.value: "download.fail.unauthorized",
+    _Reason.ServerCertProblem.value: "download.fail.cert_problem",
+    _Reason.ServerForbidden.value: "download.fail.forbidden",
+    _Reason.ServerUnreachable.value: "download.fail.unreachable",
+    SERVER_CLOSED_EARLY: "download.fail.closed_early",
 }
-DEFAULT_FAILURE = "o download foi interrompido"
+DEFAULT_FAILURE_KEY = "download.fail.default"
 
 class DownloadState(enum.Enum):
     ACTIVE = "active"
@@ -58,8 +59,11 @@ def reason_code(reason) -> int:
     except (TypeError, ValueError):
         return -1
 
+def default_failure() -> str:
+    return tr(DEFAULT_FAILURE_KEY)
+
 def describe_failure(reason) -> str:
-    return FAILURE_TEXT.get(reason_code(reason), DEFAULT_FAILURE)
+    return tr(FAILURE_KEYS.get(reason_code(reason), DEFAULT_FAILURE_KEY))
 
 def split_name(name: str) -> tuple[str, str]:
     suffix = Path(name).suffix
@@ -102,7 +106,7 @@ def format_size(value: int) -> str:
             break
         size /= 1000
         index += 1
-    return f"{size:.{digits}f}".replace(".", ",") + f" {units[index]}"
+    return f"{size:.{digits}f}".replace(".", tr("format.decimal")) + f" {units[index]}"
 
 def default_download_folder() -> Path:
     location = QStandardPaths.writableLocation(QStandardPaths.StandardLocation.DownloadLocation)
@@ -122,7 +126,7 @@ class DownloadItem(QObject):
         self._request = request
         if request is None:
             self.state = DownloadState.FAILED
-            self.failure = failure or DEFAULT_FAILURE
+            self.failure = failure or default_failure()
             return
         request.receivedBytesChanged.connect(self._sync)
         request.totalBytesChanged.connect(self._sync)
@@ -161,7 +165,7 @@ class DownloadItem(QObject):
         try:
             received, total = request.receivedBytes(), request.totalBytes()
         except RuntimeError:
-            self._finish(DownloadState.FAILED, DEFAULT_FAILURE)
+            self._finish(DownloadState.FAILED, default_failure())
             return False
         changed = (received, total) != (self.received, self.total)
         self.received, self.total = received, total
@@ -258,7 +262,7 @@ class DownloadController(QObject):
                 raise PermissionError(str(folder))
         except OSError as error:
             logger.warning("Pasta de downloads indisponível (%s): %s", folder, error)
-            self.item_added.emit(DownloadItem(name, folder, None, f"não foi possível salvar em {folder.name or folder}", self))
+            self.item_added.emit(DownloadItem(name, folder, None, tr("download.folder_unavailable", folder=folder.name or folder), self))
             return
         name = unique_name(name, lambda candidate: self._taken(folder, candidate))
         request.setDownloadDirectory(str(folder))
