@@ -1,9 +1,9 @@
 from __future__ import annotations
 
-HISTORY = "histórico"
+HISTORY = "history"
 COOKIES = "cookies"
 CACHE = "cache"
-PERMISSIONS = "permissões"
+PERMISSIONS = "permissions"
 
 class DataCleaner:
     def __init__(self, profile, storage):
