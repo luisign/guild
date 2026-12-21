@@ -1,6 +1,7 @@
 from __future__ import annotations
 import json
-from PySide6.QtCore import QTimer, QUrl, Signal
+from PySide6.QtCore import Qt, QTimer, QUrl, Signal
+from PySide6.QtGui import QColor
 from PySide6.QtWebEngineCore import (
     QWebEngineLoadingInfo,
     QWebEngineNewWindowRequest,
@@ -8,7 +9,9 @@ from PySide6.QtWebEngineCore import (
     QWebEngineProfile,
 )
 
+from guild.ui import theme
 from guild.ui.error_pages import render_certificate_error, render_network_error
+from guild.utils.constants import BLANK_URL
 
 _HANDLED_DOMAINS = {
     QWebEngineLoadingInfo.ErrorDomain.ConnectionErrorDomain,
@@ -40,6 +43,17 @@ class BrowserPage(QWebEnginePage):
         self.loadingChanged.connect(self._on_loading_changed)
         self.urlChanged.connect(self._on_url_changed)
         self.newWindowRequested.connect(self._on_new_window_requested)
+        self.urlChanged.connect(self._sync_background)
+        theme.notifier.changed.connect(self._sync_background)
+        self._sync_background()
+
+    def _sync_background(self, *_args) -> None:
+        url = self.url()
+        blank = url.isEmpty() or url.toString() == BLANK_URL
+        if blank and theme.is_dark():
+            self.setBackgroundColor(QColor(theme.PALETTE["background"]))
+        else:
+            self.setBackgroundColor(QColor(Qt.GlobalColor.white))
 
     def _on_certificate_error(self, error) -> None:
         error.rejectCertificate()
