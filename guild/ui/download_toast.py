@@ -3,7 +3,7 @@ from PySide6.QtCore import Qt, QTimer, Signal
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QProgressBar, QSizePolicy, QToolButton, QVBoxLayout, QWidget
 from guild.core.downloads import DownloadItem, DownloadState, format_size
 from guild.ui.glass import GlassFrame
-from guild.ui.icons import icon
+from guild.ui import icons
 
 MAX_WIDTH = 360
 MIN_WIDTH = 240
@@ -80,7 +80,7 @@ class DownloadRow(QWidget):
         self.bar.setFixedHeight(BAR_HEIGHT)
         self.bar.setRange(0, BAR_STEPS)
         self.button = QToolButton()
-        self.button.setIcon(icon("close", 16))
+        icons.bind(self.button, "close", 16)
         self.button.setFixedSize(24, 24)
         self.button.setAutoRaise(True)
         self.button.setCursor(Qt.CursorShape.PointingHandCursor)
