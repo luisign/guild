@@ -14,7 +14,14 @@ from PySide6.QtWidgets import (
     QVBoxLayout,
     QWidget,
 )
-from guild.core.settings import STARTUP_BLANK, STARTUP_RESTORE, Settings
+from guild.core.settings import (
+    STARTUP_BLANK,
+    STARTUP_RESTORE,
+    THEME_DARK,
+    THEME_LIGHT,
+    THEME_SYSTEM,
+    Settings,
+)
 from guild.ui.download_toast import ElidedLabel
 from guild.ui.glass import GlassFrame
 from guild.utils.constants import SEARCH_ENGINES
@@ -26,6 +33,8 @@ FOLDER_HEIGHT = 18
 MIN_BODY_HEIGHT = 48
 
 TITLE = "Configurações"
+THEME_HEADING = "Aparência"
+THEME_LABELS = {THEME_SYSTEM: "Sistema", THEME_LIGHT: "Claro", THEME_DARK: "Escuro"}
 STARTUP_HEADING = "Ao iniciar"
 STARTUP_LABELS = {STARTUP_RESTORE: "Última sessão", STARTUP_BLANK: "Página em branco"}
 STARTUP_NOTE = "Vale na próxima vez que o Guild abrir."
@@ -97,6 +106,7 @@ class SettingsDialog(GlassFrame):
 
         self.title = QLabel(TITLE)
         self.title.setObjectName("SettingsTitle")
+        self.theme_row = ChoiceRow(THEME_LABELS)
         self.startup_row = ChoiceRow(STARTUP_LABELS)
         self.startup_note = self._label(STARTUP_NOTE, "SettingsNote")
         self.search_row = ChoiceRow({name: name for name in SEARCH_ENGINES})
@@ -125,6 +135,9 @@ class SettingsDialog(GlassFrame):
         body = QVBoxLayout(self.body)
         body.setContentsMargins(0, 0, 0, 0)
         body.setSpacing(8)
+        body.addWidget(self._label(THEME_HEADING, "SettingsHeading"))
+        body.addWidget(self.theme_row)
+        body.addSpacing(4)
         body.addWidget(self._label(STARTUP_HEADING, "SettingsHeading"))
         body.addWidget(self.startup_row)
         body.addWidget(self.startup_note)
@@ -158,6 +171,7 @@ class SettingsDialog(GlassFrame):
         layout.addWidget(self.scroll)
         layout.addLayout(footer)
 
+        self.theme_row.chosen.connect(self._settings.set_theme)
         self.startup_row.chosen.connect(self._settings.set_startup)
         self.search_row.chosen.connect(self._settings.set_search_engine)
         self.folder_button.clicked.connect(self._pick_folder)
@@ -183,6 +197,7 @@ class SettingsDialog(GlassFrame):
 
     def refresh(self) -> None:
         settings = self._settings
+        self.theme_row.set_current(settings.theme)
         self.startup_row.set_current(settings.startup)
         self.search_row.set_current(settings.search_engine)
         folder = str(settings.download_folder())
