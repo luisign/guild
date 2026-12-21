@@ -27,3 +27,10 @@ def _light_theme_after_each_test():
         app = QApplication.instance()
         if app is not None:
             app.setPalette(theme.application_palette())
+
+@pytest.fixture(autouse=True)
+def _portuguese_after_each_test():
+    yield
+    from guild import i18n
+
+    i18n.set_language(i18n.DEFAULT_LANGUAGE)
