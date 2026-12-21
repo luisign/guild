@@ -9,8 +9,8 @@ from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
 from guild.core.storage import NullStorage, Storage
-from guild.ui.history_panel import CLEAR_TEXT, CONFIRM_TEXT
 from guild.ui.main_window import MainWindow
+from guild.i18n import tr
 from tests.helpers import make_page, show_and_settle, wait_until
 
 CTRL = Qt.KeyboardModifier.ControlModifier
@@ -317,12 +317,12 @@ def test_remove_requests_for_unknown_rows_are_ignored(window, storage):
 def test_clearing_everything_needs_a_second_click(window, storage):
     window.open_history()
     panel = window.history_panel
-    assert panel.clear_button.isEnabled() and panel.clear_button.text() == CLEAR_TEXT
+    assert panel.clear_button.isEnabled() and panel.clear_button.text() == tr("history.clear")
     panel.clear_button.click()
-    assert panel.confirming and panel.clear_button.text() == CONFIRM_TEXT
+    assert panel.confirming and panel.clear_button.text() == tr("history.confirm")
     assert len(storage.visits()) == 3
     panel.clear_button.click()
-    assert not panel.confirming and panel.clear_button.text() == CLEAR_TEXT
+    assert not panel.confirming and panel.clear_button.text() == tr("history.clear")
     assert storage.visits() == []
     assert panel.rows == []
     assert not panel.clear_button.isEnabled()
@@ -335,7 +335,7 @@ def test_the_confirmation_expires(window, storage):
     assert panel.confirming
     assert wait_until(lambda: not panel.confirming, 2000)
     assert len(storage.visits()) == 3
-    assert panel.clear_button.text() == CLEAR_TEXT
+    assert panel.clear_button.text() == tr("history.clear")
 
 def test_closing_cancels_a_pending_confirmation(window, storage):
     window.open_history()
