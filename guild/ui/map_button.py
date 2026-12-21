@@ -1,21 +1,23 @@
 from __future__ import annotations
-
 from PySide6.QtCore import QRectF
 from PySide6.QtGui import QColor, QPainter, QPen
 from PySide6.QtWidgets import QToolButton
-
+from guild.i18n import tr
 from guild.ui import theme
 
 DOT_SIZE = 8.0
 DOT_MARGIN = 2.0
-BASE_TOOLTIP = "Mapa de navegação (Ctrl+M)"
-UNSEEN_TOOLTIP = BASE_TOOLTIP + "\nHá páginas abertas em segundo plano"
-
 class MapButton(QToolButton):
     def __init__(self, parent=None):
         super().__init__(parent)
         self._unseen = False
-        self.setToolTip(BASE_TOOLTIP)
+        self.setToolTip(tr("map_button.tip"))
+
+    @staticmethod
+    def tooltip_text(unseen: bool) -> str:
+        if unseen:
+            return tr("map_button.tip") + "\n" + tr("map_button.unseen")
+        return tr("map_button.tip")
 
     @property
     def unseen(self) -> bool:
@@ -25,7 +27,7 @@ class MapButton(QToolButton):
         if value == self._unseen:
             return
         self._unseen = value
-        self.setToolTip(UNSEEN_TOOLTIP if value else BASE_TOOLTIP)
+        self.setToolTip(self.tooltip_text(value))
         self.update()
 
     def dot_rect(self) -> QRectF:
