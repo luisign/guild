@@ -1,11 +1,9 @@
 from __future__ import annotations
-
 import os
 import shutil
 import subprocess
 import sys
 from pathlib import Path
-
 from guild.utils.constants import APP_NAME, DESKTOP_ID
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
@@ -36,7 +34,11 @@ def desktop_entry_text(python: str, main_script: str, with_icon: bool) -> str:
         "Version=1.0",
         f"Name={APP_NAME}",
         "GenericName=Navegador web",
+        "GenericName[en]=Web browser",
+        "GenericName[es]=Navegador web",
         "Comment=Navegador web minimalista com mapa de navegação",
+        "Comment[en]=Minimalist web browser with a navigation map",
+        "Comment[es]=Navegador web minimalista con mapa de navegación",
         f"Exec={command}",
     ]
     if with_icon:
