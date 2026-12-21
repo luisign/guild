@@ -3,7 +3,6 @@ import pytest
 pytest.importorskip("PySide6.QtWebEngineWidgets")
 
 import gc
-
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QColor, QIcon, QPalette
 from PySide6.QtTest import QSignalSpy, QTest
@@ -20,7 +19,7 @@ from guild.core.settings import (
 )
 from guild.ui import error_pages, icons, theme
 from guild.ui.appearance import Appearance, system_scheme_name
-from guild.ui.settings_dialog import THEME_HEADING, THEME_LABELS, SettingsDialog
+from guild.ui.settings_dialog import SettingsDialog, theme_labels
 from guild.ui.theme import PALETTE, blend, contrast_ratio, stylesheet
 
 BOTH = pytest.mark.parametrize("name", ["light", "dark"])
@@ -248,10 +247,9 @@ def dialog(app, settings):
     widget.deleteLater()
 
 def test_the_dialog_has_an_appearance_section_with_three_choices(dialog):
-    assert THEME_HEADING == "Aparência"
     assert [button.text() for button in dialog.theme_row.buttons.values()] == ["Sistema", "Claro", "Escuro"]
     assert list(dialog.theme_row.buttons) == [THEME_SYSTEM, THEME_LIGHT, THEME_DARK]
-    assert THEME_LABELS[THEME_DARK] == "Escuro"
+    assert theme_labels()[THEME_DARK] == "Escuro"
     headings = [label.text() for label in dialog.findChildren(QLabel) if label.objectName() == "SettingsHeading"]
     assert headings[0] == "Aparência"
 
