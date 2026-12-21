@@ -1,9 +1,9 @@
 from __future__ import annotations
-
 from PySide6.QtGui import QAction
 from PySide6.QtWebEngineCore import QWebEnginePage
 from PySide6.QtWebEngineWidgets import QWebEngineView
 from PySide6.QtWidgets import QMenu
+from guild.i18n import tr
 
 WebAction = QWebEnginePage.WebAction
 
@@ -25,21 +25,21 @@ class GuildWebView(QWebEngineView):
         menu = QMenu(self)
         link = request.linkUrl()
         if link.isValid() and not link.isEmpty():
-            self._page_action(menu, "Abrir link em nova página", WebAction.OpenLinkInNewBackgroundTab)
-            self._page_action(menu, "Abrir link em nova janela", WebAction.OpenLinkInNewWindow)
-            self._page_action(menu, "Copiar endereço do link", WebAction.CopyLinkToClipboard)
+            self._page_action(menu, tr("web.open_link_page"), WebAction.OpenLinkInNewBackgroundTab)
+            self._page_action(menu, tr("web.open_link_window"), WebAction.OpenLinkInNewWindow)
+            self._page_action(menu, tr("web.copy_link"), WebAction.CopyLinkToClipboard)
             menu.addSeparator()
         if request.isContentEditable():
-            self._page_action(menu, "Recortar", WebAction.Cut)
-            self._page_action(menu, "Copiar", WebAction.Copy)
-            self._page_action(menu, "Colar", WebAction.Paste)
+            self._page_action(menu, tr("web.cut"), WebAction.Cut)
+            self._page_action(menu, tr("web.copy"), WebAction.Copy)
+            self._page_action(menu, tr("web.paste"), WebAction.Paste)
             menu.addSeparator()
         elif request.selectedText():
-            self._page_action(menu, "Copiar", WebAction.Copy)
+            self._page_action(menu, tr("web.copy"), WebAction.Copy)
             menu.addSeparator()
-        self._page_action(menu, "Voltar", WebAction.Back)
-        self._page_action(menu, "Avançar", WebAction.Forward)
-        self._page_action(menu, "Recarregar", WebAction.Reload)
+        self._page_action(menu, tr("web.back"), WebAction.Back)
+        self._page_action(menu, tr("web.forward"), WebAction.Forward)
+        self._page_action(menu, tr("web.reload"), WebAction.Reload)
         return menu
 
     def contextMenuEvent(self, event) -> None:
