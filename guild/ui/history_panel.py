@@ -3,26 +3,33 @@ import logging
 import sqlite3
 from PySide6.QtCore import QTimer, Qt
 from PySide6.QtWidgets import QToolButton
+from guild.i18n import tr
 from guild.ui.list_panel import ROW_LIMIT, ListPanel, PanelRow
 from guild.utils.time_format import format_visit_time
 
 logger = logging.getLogger("guild.panels")
 
 CONFIRM_TIMEOUT_MS = 4000
-CLEAR_TEXT = "Limpar tudo"
-CONFIRM_TEXT = "Apagar todo o histórico?"
 
 class HistoryPanel(ListPanel):
-    heading = "Histórico"
-    search_hint = "Pesquisar no histórico"
-    empty_message = "Nenhuma página visitada ainda."
+    @property
+    def heading(self) -> str:
+        return tr("history.heading")
+
+    @property
+    def search_hint(self) -> str:
+        return tr("history.search")
+
+    @property
+    def empty_message(self) -> str:
+        return tr("history.empty")
 
     def __init__(self, storage, parent=None, unavailable_message: str | None = None):
         super().__init__(storage, parent, unavailable_message)
         self.clear_button = QToolButton()
         self.clear_button.setObjectName("PanelTextButton")
-        self.clear_button.setText(CLEAR_TEXT)
-        self.clear_button.setToolTip("Apagar todo o histórico")
+        self.clear_button.setText(tr("history.clear"))
+        self.clear_button.setToolTip(tr("history.clear_tip"))
         self.clear_button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.clear_button.setProperty("confirming", False)
         self.header_layout.insertWidget(self.header_layout.count() - 1, self.clear_button)
@@ -55,7 +62,7 @@ class HistoryPanel(ListPanel):
 
     def _set_confirming(self, confirming: bool) -> None:
         self.clear_button.setProperty("confirming", confirming)
-        self.clear_button.setText(CONFIRM_TEXT if confirming else CLEAR_TEXT)
+        self.clear_button.setText(tr("history.confirm") if confirming else tr("history.clear"))
         style = self.clear_button.style()
         style.unpolish(self.clear_button)
         style.polish(self.clear_button)
