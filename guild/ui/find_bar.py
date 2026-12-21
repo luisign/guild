@@ -1,6 +1,7 @@
 from __future__ import annotations
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QLineEdit, QToolButton
+from guild.i18n import tr
 from guild.ui.glass import GlassFrame
 from guild.ui import icons
 
@@ -33,14 +34,14 @@ class FindBar(GlassFrame):
         self.setObjectName("FindBar")
 
         self.field = _FindField()
-        self.field.setPlaceholderText("Localizar na página")
+        self.field.setPlaceholderText(tr("find.placeholder"))
         self.field.setMinimumWidth(220)
         self.counter = QLabel("")
         self.counter.setMinimumWidth(96)
         self.counter.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.previous_button = self._button("up", "Resultado anterior (Shift+Enter)")
-        self.next_button = self._button("down", "Próximo resultado (Enter)")
-        self.close_button = self._button("close", "Fechar (Esc)")
+        self.previous_button = self._button("up", tr("find.previous"))
+        self.next_button = self._button("down", tr("find.next"))
+        self.close_button = self._button("close", tr("find.close"))
 
         layout = QHBoxLayout(self)
         layout.setContentsMargins(6, 4, 6, 4)
@@ -86,7 +87,7 @@ class FindBar(GlassFrame):
         if not self.field.text():
             self.counter.setText("")
         elif total == 0:
-            self.counter.setText("Nenhum resultado")
+            self.counter.setText(tr("find.none"))
         else:
             self.counter.setText(f"{active}/{total}")
 
