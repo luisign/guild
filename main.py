@@ -9,6 +9,7 @@ def main() -> int:
     from guild.core.settings import Settings, settings_path
     from guild.core.storage import open_storage
     from guild.ui.app_identity import apply_identity
+    from guild.ui import language
     from guild.ui.browser_profile import create_normal_profile
     from guild.ui.window_manager import WindowManager
 
@@ -19,6 +20,7 @@ def main() -> int:
 
     paths.ensure_dirs()
     settings = Settings(settings_path(), app)
+    language.apply(app, settings.language)
 
     start_url = BLANK_URL
     if len(sys.argv) > 1:
