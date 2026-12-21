@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from html import escape
 
+from guild.ui import theme
+
 _NETWORK_MESSAGES = {
     "ERR_NAME_NOT_RESOLVED": (
         "Não foi possível encontrar o site",
@@ -66,23 +68,38 @@ def certificate_error_message(error_string: str) -> str:
     return _CERTIFICATE_MESSAGES.get(_code(error_string), _GENERIC_CERTIFICATE)
 
 _STYLE = """
-html{background:linear-gradient(#FFFFFF,#F2F4F3);min-height:100%}
-body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;
-     font-family:system-ui,-apple-system,"Segoe UI",sans-serif;color:#171717}
-main{max-width:34rem;padding:2rem 2.25rem;background:#fff;border:1px solid #E5E5E2;border-radius:16px;
-     box-shadow:0 8px 32px rgba(25,35,45,.08);margin:1.5rem}
-h1{font-size:1.4rem;margin:0 0 .75rem}
-p{line-height:1.55;margin:.5rem 0}
-.url{word-break:break-all;color:#6F6F6F;font-size:.95rem}
-.hint{color:#6F6F6F;font-size:.95rem}
-.code{margin-top:1.25rem;font-size:.8rem;color:#6F6F6F;font-family:ui-monospace,monospace}
-.cert h1{color:#B3261E}
+html{{background:linear-gradient({top},{bottom});min-height:100%}}
+body{{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;
+     font-family:system-ui,-apple-system,"Segoe UI",sans-serif;color:{text}}}
+main{{max-width:34rem;padding:2rem 2.25rem;background:{surface};border:1px solid {border};border-radius:16px;
+     box-shadow:0 8px 32px {shadow};margin:1.5rem}}
+h1{{font-size:1.4rem;margin:0 0 .75rem}}
+p{{line-height:1.55;margin:.5rem 0}}
+.url{{word-break:break-all;color:{secondary};font-size:.95rem}}
+.hint{{color:{secondary};font-size:.95rem}}
+.code{{margin-top:1.25rem;font-size:.8rem;color:{secondary};font-family:ui-monospace,monospace}}
+.cert h1{{color:{error}}}
 """
+
+def _style() -> str:
+    p = theme.PALETTE
+    red, green, blue = theme.SHADOW_RGB
+    alpha = 0.08 if not theme.is_dark() else 0.45
+    return _STYLE.format(
+        top=p["gradient_top"],
+        bottom=p["gradient_bottom"],
+        text=p["text"],
+        surface=p["surface"],
+        border=p["border"],
+        shadow=f"rgba({red},{green},{blue},{alpha})",
+        secondary=p["text_secondary"],
+        error=p["error"],
+    )
 
 def _page(title: str, body: str, css_class: str = "") -> str:
     return (
         '<!doctype html><html lang="pt-BR"><head><meta charset="utf-8">'
-        f"<title>{escape(title)}</title><style>{_STYLE}</style></head>"
+        f"<title>{escape(title)}</title><style>{_style()}</style></head>"
         f'<body class="{css_class}"><main>{body}</main></body></html>'
     )
 
