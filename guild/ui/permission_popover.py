@@ -1,11 +1,9 @@
 from __future__ import annotations
-
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QToolButton, QVBoxLayout
-
 from guild.core.permissions import ALLOW, BLOCK, DISMISS
 from guild.ui.glass import GlassFrame
-from guild.ui.icons import icon
+from guild.ui import icons
 
 MAX_WIDTH = 400
 MIN_WIDTH = 240
@@ -25,7 +23,7 @@ class PermissionPopover(GlassFrame):
         self.more.setObjectName("PermissionMore")
         self.more.hide()
         self.close_button = QToolButton()
-        self.close_button.setIcon(icon("close", 16))
+        icons.bind(self.close_button, "close", 16)
         self.close_button.setFixedSize(24, 24)
         self.close_button.setToolTip("Fechar e bloquear desta vez")
         self.close_button.setAutoRaise(True)
