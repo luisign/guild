@@ -1,9 +1,7 @@
 from __future__ import annotations
-
 from PySide6.QtCore import QRectF, Qt
 from PySide6.QtGui import QColor, QLinearGradient, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import QFrame
-
 from guild.ui import theme
 
 SHADOW_LAYERS = 7
@@ -13,6 +11,7 @@ class GlassFrame(QFrame):
         super().__init__(parent)
         self._radius = radius
         self._effects = theme.effects_enabled()
+        theme.notifier.changed.connect(self.update)
         self._pad = SHADOW_LAYERS + 1 if self._effects else 1
         self._shadow_dy = 3 if self._effects else 0
         self.setContentsMargins(self._pad, self._pad, self._pad, self._pad + self._shadow_dy)
@@ -38,6 +37,7 @@ class GlassFrame(QFrame):
     def _paint_glass(self, painter: QPainter, body: QRectF) -> None:
         r = self._radius
         sr, sg, sb = theme.SHADOW_RGB
+        gr, gg, gb = theme.GLASS_RGB
         painter.setPen(Qt.PenStyle.NoPen)
         for i in range(SHADOW_LAYERS, 0, -1):
             spread = i
@@ -47,10 +47,10 @@ class GlassFrame(QFrame):
             painter.drawRoundedRect(rect, r + spread, r + spread)
 
         fill = QLinearGradient(body.topLeft(), body.bottomLeft())
-        fill.setColorAt(0.0, QColor(255, 255, 255, theme.GLASS_TOP_ALPHA))
-        fill.setColorAt(1.0, QColor(255, 255, 255, theme.GLASS_ALPHA))
+        fill.setColorAt(0.0, QColor(gr, gg, gb, theme.GLASS_TOP_ALPHA))
+        fill.setColorAt(1.0, QColor(gr, gg, gb, theme.GLASS_ALPHA))
         painter.setBrush(fill)
-        painter.setPen(QPen(QColor(sr, sg, sb, 26), 1))
+        painter.setPen(QPen(QColor(*theme.GLASS_EDGE), 1))
         painter.drawRoundedRect(body, r, r)
 
         painter.setBrush(Qt.BrushStyle.NoBrush)
@@ -58,5 +58,5 @@ class GlassFrame(QFrame):
         inner = body.adjusted(1, 1, -1, -1)
         highlight.moveTo(inner.left() + r, inner.top())
         highlight.lineTo(inner.right() - r, inner.top())
-        painter.setPen(QPen(QColor(255, 255, 255, 230), 1))
+        painter.setPen(QPen(QColor(*theme.GLASS_HIGHLIGHT), 1))
         painter.drawPath(highlight)
