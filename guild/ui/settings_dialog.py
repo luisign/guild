@@ -22,34 +22,32 @@ from guild.core.settings import (
     THEME_SYSTEM,
     Settings,
 )
+from guild.i18n import LANGUAGE_NAMES, tr
 from guild.ui.download_toast import ElidedLabel
 from guild.ui.glass import GlassFrame
 from guild.utils.constants import SEARCH_ENGINES
 
 MAX_WIDTH = 440
-MIN_WIDTH = 320
+MIN_WIDTH = 340
 CHOICE_HEIGHT = 32
 FOLDER_HEIGHT = 18
 MIN_BODY_HEIGHT = 48
 
-TITLE = "Configurações"
-THEME_HEADING = "Aparência"
-THEME_LABELS = {THEME_SYSTEM: "Sistema", THEME_LIGHT: "Claro", THEME_DARK: "Escuro"}
-STARTUP_HEADING = "Ao iniciar"
-STARTUP_LABELS = {STARTUP_RESTORE: "Última sessão", STARTUP_BLANK: "Página em branco"}
-STARTUP_NOTE = "Vale na próxima vez que o Guild abrir."
-SEARCH_HEADING = "Pesquisa"
-DOWNLOADS_HEADING = "Downloads"
-CHOOSE_TEXT = "Alterar…"
-RESET_TEXT = "Usar a padrão"
-PICKER_TITLE = "Escolher a pasta de downloads"
-PRIVACY_HEADING = "Privacidade"
-CLEAR_TEXT = "Limpar dados de navegação…"
-CLEAR_PRIVATE_TIP = "Indisponível em janelas privadas"
-CLOSE_TEXT = "Fechar"
+def theme_labels() -> dict[str, str]:
+    return {
+        THEME_SYSTEM: tr("settings.theme.system"),
+        THEME_LIGHT: tr("settings.theme.light"),
+        THEME_DARK: tr("settings.theme.dark"),
+    }
+
+def startup_labels() -> dict[str, str]:
+    return {STARTUP_RESTORE: tr("settings.startup.restore"), STARTUP_BLANK: tr("settings.startup.blank")}
+
+def language_labels() -> dict[str, str]:
+    return dict(LANGUAGE_NAMES)
 
 def pick_folder(parent: QWidget | None, start: Path) -> str | None:
-    chosen = QFileDialog.getExistingDirectory(parent, PICKER_TITLE, str(start))
+    chosen = QFileDialog.getExistingDirectory(parent, tr("settings.downloads.picker"), str(start))
     return chosen or None
 
 class ChoiceRow(QWidget):
@@ -104,22 +102,24 @@ class SettingsDialog(GlassFrame):
         self._settings = settings
         self._choose_folder = choose_folder
 
-        self.title = QLabel(TITLE)
+        self.title = QLabel(tr("settings.title"))
         self.title.setObjectName("SettingsTitle")
-        self.theme_row = ChoiceRow(THEME_LABELS)
-        self.startup_row = ChoiceRow(STARTUP_LABELS)
-        self.startup_note = self._label(STARTUP_NOTE, "SettingsNote")
+        self.theme_row = ChoiceRow(theme_labels())
+        self.language_row = ChoiceRow(language_labels())
+        self.language_note = self._label(tr("settings.applies_next_start"), "SettingsNote")
+        self.startup_row = ChoiceRow(startup_labels())
+        self.startup_note = self._label(tr("settings.applies_next_start"), "SettingsNote")
         self.search_row = ChoiceRow({name: name for name in SEARCH_ENGINES})
         self.folder_label = ElidedLabel()
         self.folder_label.setObjectName("SettingsFolder")
         self.folder_label.setFixedHeight(FOLDER_HEIGHT)
-        self.folder_button = self._button(CHOOSE_TEXT)
-        self.folder_reset_button = self._button(RESET_TEXT)
-        self.clear_button = self._button(CLEAR_TEXT)
+        self.folder_button = self._button(tr("settings.downloads.change"))
+        self.folder_reset_button = self._button(tr("settings.downloads.reset"))
+        self.clear_button = self._button(tr("settings.privacy.clear"))
         self.clear_button.setEnabled(not private)
         if private:
-            self.clear_button.setToolTip(CLEAR_PRIVATE_TIP)
-        self.close_button = self._button(CLOSE_TEXT)
+            self.clear_button.setToolTip(tr("settings.privacy.clear_private_tip"))
+        self.close_button = self._button(tr("settings.close"))
 
         folder_buttons = QHBoxLayout()
         folder_buttons.setSpacing(8)
@@ -135,21 +135,25 @@ class SettingsDialog(GlassFrame):
         body = QVBoxLayout(self.body)
         body.setContentsMargins(0, 0, 0, 0)
         body.setSpacing(8)
-        body.addWidget(self._label(THEME_HEADING, "SettingsHeading"))
+        body.addWidget(self._label(tr("settings.theme.heading"), "SettingsHeading"))
         body.addWidget(self.theme_row)
         body.addSpacing(4)
-        body.addWidget(self._label(STARTUP_HEADING, "SettingsHeading"))
+        body.addWidget(self._label(tr("settings.language.heading"), "SettingsHeading"))
+        body.addWidget(self.language_row)
+        body.addWidget(self.language_note)
+        body.addSpacing(4)
+        body.addWidget(self._label(tr("settings.startup.heading"), "SettingsHeading"))
         body.addWidget(self.startup_row)
         body.addWidget(self.startup_note)
         body.addSpacing(4)
-        body.addWidget(self._label(SEARCH_HEADING, "SettingsHeading"))
+        body.addWidget(self._label(tr("settings.search.heading"), "SettingsHeading"))
         body.addWidget(self.search_row)
         body.addSpacing(4)
-        body.addWidget(self._label(DOWNLOADS_HEADING, "SettingsHeading"))
+        body.addWidget(self._label(tr("settings.downloads.heading"), "SettingsHeading"))
         body.addWidget(self.folder_label)
         body.addLayout(folder_buttons)
         body.addSpacing(4)
-        body.addWidget(self._label(PRIVACY_HEADING, "SettingsHeading"))
+        body.addWidget(self._label(tr("settings.privacy.heading"), "SettingsHeading"))
         body.addLayout(privacy)
 
         self.scroll = QScrollArea()
@@ -172,6 +176,7 @@ class SettingsDialog(GlassFrame):
         layout.addLayout(footer)
 
         self.theme_row.chosen.connect(self._settings.set_theme)
+        self.language_row.chosen.connect(self._settings.set_language)
         self.startup_row.chosen.connect(self._settings.set_startup)
         self.search_row.chosen.connect(self._settings.set_search_engine)
         self.folder_button.clicked.connect(self._pick_folder)
@@ -198,6 +203,7 @@ class SettingsDialog(GlassFrame):
     def refresh(self) -> None:
         settings = self._settings
         self.theme_row.set_current(settings.theme)
+        self.language_row.set_current(settings.language)
         self.startup_row.set_current(settings.startup)
         self.search_row.set_current(settings.search_engine)
         folder = str(settings.download_folder())
