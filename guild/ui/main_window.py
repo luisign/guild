@@ -27,6 +27,7 @@ from guild.core.permissions import origin_label, phrase_for
 from guild.core.session import SessionSnapshot
 from guild.core.settings import Settings
 from guild.core.storage import NullStorage
+from guild.i18n import tr
 from guild.ui.browser_page import ERROR_CERTIFICATE, ERROR_NETWORK
 from guild.ui import icons, theme
 from guild.ui.bookmarks_panel import BookmarksPanel
@@ -46,18 +47,17 @@ from guild.utils.url_utils import is_saveable_url, resolve_input
 
 logger = logging.getLogger("guild.window")
 
-PRIVATE_BADGE_TIP = "Janela privada"
 BAR_SIDE_MARGIN = 2
-PRIVATE_HISTORY_MESSAGE = "Janelas privadas não registram histórico."
-PRIVATE_BOOKMARKS_MESSAGE = "Janelas privadas não têm favoritos."
-PRIVATE_STAR_MESSAGE = "Favoritos não estão disponíveis em janelas privadas"
-PRIVATE_DISABLED_ENTRIES = ("Limpar dados de navegação",)
 
-_SECURITY_BADGES = {
-    SECURE: ("", "Conexão segura (HTTPS)"),
-    INSECURE: ("Não seguro", "Conexão não segura (HTTP): os dados não são criptografados"),
-    ERROR: ("Certificado inválido", "O certificado do site foi rejeitado"),
+_SECURITY_KEYS = {
+    SECURE: (None, "security.secure.tip"),
+    INSECURE: ("security.insecure.text", "security.insecure.tip"),
+    ERROR: ("security.error.text", "security.error.tip"),
 }
+
+def security_badge(state: str) -> tuple[str, str]:
+    text_key, tip_key = _SECURITY_KEYS[state]
+    return ("" if text_key is None else tr(text_key)), tr(tip_key)
 
 class AddressBar(QLineEdit):
     restore_requested = Signal()
@@ -149,16 +149,16 @@ class MainWindow(QMainWindow):
         self.setStyleSheet(theme.stylesheet())
         theme.notifier.changed.connect(self._on_theme_changed)
 
-        self.back_button = self._make_button("back", "Voltar (Alt+←)")
-        self.forward_button = self._make_button("forward", "Avançar (Alt+→)")
-        self.reload_button = self._make_button("reload", "Atualizar (F5)")
+        self.back_button = self._make_button("back", tr("toolbar.back"))
+        self.forward_button = self._make_button("forward", tr("toolbar.forward"))
+        self.reload_button = self._make_button("reload", tr("toolbar.reload"))
         self.reload_button.setProperty("mode", "reload")
 
         self.map_button = MapButton()
         self.map_button.setObjectName("MapButton")
         icons.bind(self.map_button, "map", 20)
         self.map_button.setIconSize(QSize(20, 20))
-        self.map_button.setAccessibleName("Mapa de navegação")
+        self.map_button.setAccessibleName(tr("toolbar.map"))
         self.map_button.setCheckable(True)
 
         self.security_label = QLabel()
@@ -166,12 +166,12 @@ class MainWindow(QMainWindow):
         self.security_label.hide()
 
         self.address = AddressBar()
-        self.address.setPlaceholderText("Pesquisar ou digitar um endereço")
+        self.address.setPlaceholderText(tr("address.placeholder"))
         palette = self.address.palette()
         palette.setColor(QPalette.ColorRole.PlaceholderText, QColor(theme.PALETTE["text_secondary"]))
         self.address.setPalette(palette)
 
-        self.star_button = self._make_button("star", "Adicionar aos favoritos (Ctrl+D)", size=18)
+        self.star_button = self._make_button("star", tr("star.add"), size=18)
 
         self.address_field = QFrame()
         self.address_field.setObjectName("AddressField")
@@ -183,7 +183,7 @@ class MainWindow(QMainWindow):
         field_layout.addWidget(self.address, 1)
         field_layout.addWidget(self.star_button)
 
-        self.menu_button = self._make_button("more", "Menu")
+        self.menu_button = self._make_button("more", tr("toolbar.menu"))
         self.menu_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
         self.menu_button.setMenu(self._build_menu())
 
@@ -202,8 +202,8 @@ class MainWindow(QMainWindow):
         self.private_badge = QLabel()
         self.private_badge.setObjectName("PrivateBadge")
         icons.bind_label(self.private_badge, "private", "text", 20)
-        self.private_badge.setToolTip(PRIVATE_BADGE_TIP)
-        self.private_badge.setAccessibleName(PRIVATE_BADGE_TIP)
+        self.private_badge.setToolTip(tr("window.private_badge"))
+        self.private_badge.setAccessibleName(tr("window.private_badge"))
         self.private_badge.setVisible(self._private)
         bar.addWidget(self.private_badge, 0, Qt.AlignmentFlag.AlignVCenter)
         bar.addWidget(self.menu_button)
@@ -233,10 +233,10 @@ class MainWindow(QMainWindow):
         self.panel_scrim = PanelScrim(central)
         self.panel_scrim.hide()
         self.history_panel = HistoryPanel(
-            self._storage, central, PRIVATE_HISTORY_MESSAGE if self._private else None
+            self._storage, central, tr("window.private_history") if self._private else None
         )
         self.bookmarks_panel = BookmarksPanel(
-            self._storage, central, PRIVATE_BOOKMARKS_MESSAGE if self._private else None
+            self._storage, central, tr("window.private_bookmarks") if self._private else None
         )
         self.find_bar = FindBar(central)
         self.clear_dialog = ClearDataDialog(central)
@@ -248,24 +248,24 @@ class MainWindow(QMainWindow):
     def _build_menu(self) -> QMenu:
         menu = QMenu(self)
         entries = [
-            ("Histórico\tCtrl+H", self._deferred(self.open_history)),
-            ("Favoritos\tCtrl+Shift+O", self._deferred(self.open_bookmarks)),
+            ("menu.history", "Ctrl+H", self._deferred(self.open_history), False),
+            ("menu.bookmarks", "Ctrl+Shift+O", self._deferred(self.open_bookmarks), False),
             None,
-            ("Localizar na página\tCtrl+F", self.open_find_bar),
+            ("menu.find", "Ctrl+F", self.open_find_bar, False),
             None,
-            ("Nova janela\tCtrl+N", self.open_new_window),
-            ("Nova janela privada\tCtrl+Shift+N", self.open_private_window),
+            ("menu.new_window", "Ctrl+N", self.open_new_window, False),
+            ("menu.new_private_window", "Ctrl+Shift+N", self.open_private_window, False),
             None,
-            ("Limpar dados de navegação\tCtrl+Shift+Delete", self._deferred(self.open_clear_data_dialog)),
-            ("Configurações\tCtrl+,", self._deferred(self.open_settings_dialog)),
+            ("menu.clear_data", "Ctrl+Shift+Delete", self._deferred(self.open_clear_data_dialog), True),
+            ("menu.settings", "Ctrl+,", self._deferred(self.open_settings_dialog), False),
         ]
         for entry in entries:
             if entry is None:
                 menu.addSeparator()
                 continue
-            text, slot = entry
-            action = menu.addAction(text)
-            if slot is None or (self._private and text.startswith(PRIVATE_DISABLED_ENTRIES)):
+            key, shortcut, slot, disabled_in_private = entry
+            action = menu.addAction(f"{tr(key)}\t{shortcut}")
+            if slot is None or (self._private and disabled_in_private):
                 action.setEnabled(False)
             else:
                 action.triggered.connect(slot)
@@ -743,15 +743,15 @@ class MainWindow(QMainWindow):
         self.star_button.setEnabled(usable)
         if bookmarked:
             icons.bind(self.star_button, "star_filled", 18, "accent")
-            self.star_button.setToolTip("Remover dos favoritos (Ctrl+D)")
+            self.star_button.setToolTip(tr("star.remove"))
         else:
             icons.bind(self.star_button, "star", 18)
             if self._private:
-                self.star_button.setToolTip(PRIVATE_STAR_MESSAGE)
+                self.star_button.setToolTip(tr("window.private_star"))
             elif not self._storage.persistent:
-                self.star_button.setToolTip("Favoritos indisponíveis: o banco de dados não pôde ser aberto")
+                self.star_button.setToolTip(tr("star.unavailable"))
             else:
-                self.star_button.setToolTip("Adicionar aos favoritos (Ctrl+D)")
+                self.star_button.setToolTip(tr("star.add"))
 
     def _on_active_changed(self, node_id: int, previous_id) -> None:
         self.close_panels()
@@ -761,9 +761,9 @@ class MainWindow(QMainWindow):
             self.find_bar.close_bar()
         self._loading = self.manager.is_loading(node_id)
         if self._loading:
-            self._set_reload_mode("stop", "Interromper")
+            self._set_reload_mode("stop", tr("toolbar.stop"))
         else:
-            self._set_reload_mode("reload", "Atualizar (F5)")
+            self._set_reload_mode("reload", tr("toolbar.reload"))
         self.find_bar.clear_result()
         self.address.setText(self._current_address_text())
         self.address.setCursorPosition(0)
@@ -807,13 +807,13 @@ class MainWindow(QMainWindow):
 
     def _on_load_started(self) -> None:
         self._loading = True
-        self._set_reload_mode("stop", "Interromper")
+        self._set_reload_mode("stop", tr("toolbar.stop"))
         self.find_bar.clear_result()
         self._update_nav_buttons()
 
     def _on_load_finished(self, _ok: bool) -> None:
         self._loading = False
-        self._set_reload_mode("reload", "Atualizar (F5)")
+        self._set_reload_mode("reload", tr("toolbar.reload"))
         self._update_nav_buttons()
         self._update_security()
         if self.find_bar.isVisible():
@@ -847,7 +847,7 @@ class MainWindow(QMainWindow):
         if state == NEUTRAL:
             self.security_label.hide()
             return
-        text, tooltip = _SECURITY_BADGES[state]
+        text, tooltip = security_badge(state)
         self.security_label.setProperty("state", state)
         if text:
             icons.unbind_label(self.security_label)
