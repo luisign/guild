@@ -2,6 +2,7 @@ from __future__ import annotations
 from PySide6.QtCore import QObject, QPoint, QRect, QRectF, QSize, Qt, Signal
 from PySide6.QtGui import QColor, QLinearGradient, QPainter, QPainterPath, QPen, QRegion
 from PySide6.QtWidgets import QHBoxLayout, QMainWindow, QToolButton, QWidget
+from guild.i18n import tr
 from guild.ui import icons
 from guild.ui.glass import GlassFrame
 from guild.ui.theme import PALETTE, effects_enabled, notifier
@@ -227,9 +228,9 @@ class WindowControls(QWidget):
         layout = QHBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(2)
-        self.minimize_button = self._make_button(QToolButton(), "minimize", "WindowButton", "Minimizar")
-        self.maximize_button = self._make_button(QToolButton(), "maximize", "WindowButton", "Maximizar")
-        self.close_button = self._make_button(CloseButton(), None, "CloseButton", "Fechar")
+        self.minimize_button = self._make_button(QToolButton(), "minimize", "WindowButton", tr("window.minimize"))
+        self.maximize_button = self._make_button(QToolButton(), "maximize", "WindowButton", tr("window.maximize"))
+        self.close_button = self._make_button(CloseButton(), None, "CloseButton", tr("window.close"))
         for button in (self.minimize_button, self.maximize_button, self.close_button):
             layout.addWidget(button)
         self.minimize_button.clicked.connect(window.showMinimized)
@@ -256,7 +257,7 @@ class WindowControls(QWidget):
     def sync(self) -> None:
         maximized = self._window.isMaximized()
         icons.bind(self.maximize_button, "restore" if maximized else "maximize", BUTTON_ICON_SIZE)
-        tooltip = "Restaurar" if maximized else "Maximizar"
+        tooltip = tr("window.restore") if maximized else tr("window.maximize")
         self.maximize_button.setToolTip(tooltip)
         self.maximize_button.setAccessibleName(tooltip)
         self.setVisible(not self._window.isFullScreen())
