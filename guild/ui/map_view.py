@@ -16,6 +16,7 @@ from PySide6.QtGui import (
 from PySide6.QtWidgets import QGraphicsItem, QGraphicsObject, QGraphicsScene, QGraphicsView, QMenu
 from guild.core import map_layout
 from guild.core.navigation_graph import PageNode
+from guild.i18n import tr
 from guild.ui import theme
 
 CARD_W = map_layout.CARD_W
@@ -32,7 +33,6 @@ CLOSE_SIZE = 18.0
 CLOSE_MARGIN = 8.0
 ADD_SIZE = 22.0
 ADD_GAP = 8.0
-ADD_TIP = "Nova página conectada"
 TEXT_RIGHT_RESERVE = 30.0
 ZOOM_STEP = 1.15
 MIN_ZOOM = 0.25
@@ -139,7 +139,7 @@ class NodeItem(QGraphicsObject):
             self._icon_key = key
             self.icon_pixmap = None if key == 0 else icon.pixmap(QSize(FAVICON_PIXELS, FAVICON_PIXELS))
         self.page_tip = tooltip
-        self.setToolTip(ADD_TIP if self.add_hovered else tooltip)
+        self.setToolTip(tr("map.add_tip") if self.add_hovered else tooltip)
         if (node.x, node.y) != (self.x(), self.y()):
             self.setPos(node.x, node.y)
         self.loading = loading
@@ -331,7 +331,7 @@ class NodeItem(QGraphicsObject):
         if state == (self.hovered, self.close_hovered, self.add_hovered):
             return
         self.hovered, self.close_hovered, self.add_hovered = state
-        self.setToolTip(ADD_TIP if add_hovered else self.page_tip)
+        self.setToolTip(tr("map.add_tip") if add_hovered else self.page_tip)
         self.update()
 
     def hoverEnterEvent(self, event) -> None:
@@ -714,13 +714,13 @@ class MapView(QGraphicsView):
 
     def build_node_menu(self, node_id: int) -> QMenu:
         menu = QMenu(self)
-        menu.addAction("Abrir", lambda: self.node_activated.emit(node_id))
-        menu.addAction("Fechar", lambda: self._manager.close_page(node_id))
+        menu.addAction(tr("map.open"), lambda: self.node_activated.emit(node_id))
+        menu.addAction(tr("map.close"), lambda: self._manager.close_page(node_id))
         return menu
 
     def build_background_menu(self, scene_pos: QPointF) -> QMenu:
         menu = QMenu(self)
-        menu.addAction("Nova página", lambda: self.new_page_requested.emit(scene_pos))
+        menu.addAction(tr("map.new_page"), lambda: self.new_page_requested.emit(scene_pos))
         return menu
 
     def contextMenuEvent(self, event) -> None:
