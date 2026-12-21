@@ -1,11 +1,9 @@
 import configparser
-
 import pytest
 
 pytest.importorskip("PySide6.QtWebEngineWidgets")
 
 from PySide6.QtGui import QColor, QImage, QPixmap
-
 from guild import desktop_entry
 from guild.desktop_entry import (
     ICON_SIZES,
@@ -158,3 +156,20 @@ def test_command_line_reports_an_unreadable_icon(app, tmp_path, monkeypatch, cap
     out = capsys.readouterr().out
     assert "o Qt não conseguiu ler a imagem" in out and str(broken) in out
     assert "arquivo não encontrado" not in out
+
+def test_the_entry_names_the_app_in_each_language():
+    lines = desktop_entry_text("/p", "/m", with_icon=False).splitlines()
+    assert "GenericName=Navegador web" in lines
+    assert "GenericName[en]=Web browser" in lines
+    assert "GenericName[es]=Navegador web" in lines
+    assert "Comment=Navegador web minimalista com mapa de navegação" in lines
+    assert "Comment[en]=Minimalist web browser with a navigation map" in lines
+    assert "Comment[es]=Navegador web minimalista con mapa de navegación" in lines
+
+def test_the_localized_keys_still_parse_as_a_desktop_file(tmp_path):
+    path = tmp_path / "guild.desktop"
+    path.write_text(desktop_entry_text("/p", "/m", with_icon=True), encoding="utf-8")
+    entry = parse(path)
+    assert entry["GenericName[en]"] == "Web browser"
+    assert entry["Comment[es]"].endswith("navegación")
+    assert entry["Name"] == "Guild"
