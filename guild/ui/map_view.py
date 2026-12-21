@@ -1,7 +1,5 @@
 from __future__ import annotations
-
 import math
-
 from PySide6.QtCore import QPoint, QPointF, QRectF, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import (
     QColor,
@@ -16,7 +14,6 @@ from PySide6.QtGui import (
     QPolygonF,
 )
 from PySide6.QtWidgets import QGraphicsItem, QGraphicsObject, QGraphicsScene, QGraphicsView, QMenu
-
 from guild.core import map_layout
 from guild.core.navigation_graph import PageNode
 from guild.ui import theme
@@ -33,6 +30,9 @@ ARROW_LENGTH = 9.0
 ARROW_HALF_WIDTH = 4.5
 CLOSE_SIZE = 18.0
 CLOSE_MARGIN = 8.0
+ADD_SIZE = 22.0
+ADD_GAP = 8.0
+ADD_TIP = "Nova página conectada"
 TEXT_RIGHT_RESERVE = 30.0
 ZOOM_STEP = 1.15
 MIN_ZOOM = 0.25
@@ -78,6 +78,7 @@ class NodeItem(QGraphicsObject):
     clicked = Signal(int)
     moved = Signal(int, float, float)
     close_requested = Signal(int)
+    add_requested = Signal(int)
 
     def __init__(self, node_id: int):
         super().__init__()
@@ -91,10 +92,14 @@ class NodeItem(QGraphicsObject):
         self._icon_key = 0
         self.hovered = False
         self.close_hovered = False
+        self.add_hovered = False
+        self.has_children = False
+        self.page_tip = ""
         self.dragging = False
         self._press_screen: QPoint | None = None
         self._press_offset = QPointF()
         self._press_on_close = False
+        self._press_on_add = False
         self._effects = theme.effects_enabled()
         self.setAcceptHoverEvents(True)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -112,23 +117,29 @@ class NodeItem(QGraphicsObject):
         icon: QIcon | None = None,
         loading: bool = False,
         fresh: bool = False,
+        has_children: bool = False,
     ) -> None:
         title = node.display_title
         domain = node.domain
         tooltip = title if not node.url or node.url == "about:blank" else f"{title}\n{node.url}"
         key = 0 if icon is None or icon.isNull() else icon.cacheKey()
-        changed = (title, domain, active, key, fresh) != (
+        changed = (title, domain, active, key, fresh, has_children) != (
             self.title,
             self.domain,
             self.active,
             self._icon_key,
             self.fresh,
+            self.has_children,
         )
         self.title, self.domain, self.active, self.fresh = title, domain, active, fresh
+        self.has_children = has_children
+        if has_children:
+            self.add_hovered = False
         if key != self._icon_key:
             self._icon_key = key
             self.icon_pixmap = None if key == 0 else icon.pixmap(QSize(FAVICON_PIXELS, FAVICON_PIXELS))
-        self.setToolTip(tooltip)
+        self.page_tip = tooltip
+        self.setToolTip(ADD_TIP if self.add_hovered else tooltip)
         if (node.x, node.y) != (self.x(), self.y()):
             self.setPos(node.x, node.y)
         self.loading = loading
@@ -143,8 +154,15 @@ class NodeItem(QGraphicsObject):
         rect = self.card_rect()
         return QRectF(rect.left() + PADDING, rect.center().y() - ICON_SIZE / 2, ICON_SIZE, ICON_SIZE)
 
+    def add_rect(self) -> QRectF:
+        rect = self.card_rect()
+        return QRectF(rect.right() + ADD_GAP, rect.center().y() - ADD_SIZE / 2, ADD_SIZE, ADD_SIZE)
+
+    def add_visible(self) -> bool:
+        return not self.has_children
+
     def boundingRect(self) -> QRectF:
-        return self.card_rect().adjusted(-SHADOW_PAD, -SHADOW_PAD, SHADOW_PAD, SHADOW_PAD + 3)
+        return self.card_rect().adjusted(-SHADOW_PAD, -SHADOW_PAD, ADD_GAP + ADD_SIZE + 2, SHADOW_PAD + 3)
 
     def close_rect(self) -> QRectF:
         rect = self.card_rect()
@@ -156,6 +174,8 @@ class NodeItem(QGraphicsObject):
     def shape(self) -> QPainterPath:
         path = QPainterPath()
         path.addRoundedRect(self.card_rect(), RADIUS, RADIUS)
+        if self.add_visible():
+            path.addEllipse(self.add_rect())
         return path
 
     def paint(self, painter: QPainter, option, widget=None) -> None:
@@ -183,6 +203,8 @@ class NodeItem(QGraphicsObject):
         self._paint_text(painter, rect)
         if self.close_visible():
             self._paint_close(painter)
+        if self.add_visible():
+            self._paint_add(painter)
 
     def _fill(self, body: QRectF):
         if not self._effects:
@@ -286,20 +308,43 @@ class NodeItem(QGraphicsObject):
         painter.drawLine(QPointF(left, top), QPointF(right, bottom))
         painter.drawLine(QPointF(right, top), QPointF(left, bottom))
 
-    def hoverEnterEvent(self, event) -> None:
-        self.hovered = True
-        self.close_hovered = self.close_rect().contains(event.pos())
+    def _paint_add(self, painter: QPainter) -> None:
+        palette = theme.PALETTE
+        box = self.add_rect().adjusted(0.5, 0.5, -0.5, -0.5)
+        hovered = self.add_hovered
+        painter.setPen(QPen(QColor(palette["accent"] if hovered else palette["border_strong"]), 1.0))
+        painter.setBrush(QColor(palette["surface"] if hovered else palette["background"]))
+        painter.drawEllipse(box)
+        pen = QPen(QColor(palette["accent"] if hovered else palette["text_secondary"]), 1.5)
+        pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+        painter.setPen(pen)
+        center = box.center()
+        arm = 5.0
+        painter.drawLine(QPointF(center.x() - arm, center.y()), QPointF(center.x() + arm, center.y()))
+        painter.drawLine(QPointF(center.x(), center.y() - arm), QPointF(center.x(), center.y() + arm))
+
+    def _track_hover(self, pos: QPointF) -> None:
+        hovered = self.card_rect().contains(pos)
+        close_hovered = self.close_rect().contains(pos)
+        add_hovered = self.add_visible() and self.add_rect().contains(pos)
+        state = (hovered, close_hovered, add_hovered)
+        if state == (self.hovered, self.close_hovered, self.add_hovered):
+            return
+        self.hovered, self.close_hovered, self.add_hovered = state
+        self.setToolTip(ADD_TIP if add_hovered else self.page_tip)
         self.update()
 
+    def hoverEnterEvent(self, event) -> None:
+        self._track_hover(event.pos())
+
     def hoverMoveEvent(self, event) -> None:
-        inside = self.close_rect().contains(event.pos())
-        if inside != self.close_hovered:
-            self.close_hovered = inside
-            self.update()
+        self._track_hover(event.pos())
 
     def hoverLeaveEvent(self, event) -> None:
         self.hovered = False
         self.close_hovered = False
+        self.add_hovered = False
+        self.setToolTip(self.page_tip)
         self.update()
 
     def mousePressEvent(self, event) -> None:
@@ -310,10 +355,11 @@ class NodeItem(QGraphicsObject):
         self._press_screen = event.screenPos()
         self._press_offset = self.pos() - event.scenePos()
         self._press_on_close = self.close_visible() and self.close_rect().contains(event.pos())
+        self._press_on_add = self.add_visible() and self.add_rect().contains(event.pos())
         self.dragging = False
 
     def mouseMoveEvent(self, event) -> None:
-        if self._press_screen is None or self._press_on_close:
+        if self._press_screen is None or self._press_on_close or self._press_on_add:
             return
         if not self.dragging:
             if (event.screenPos() - self._press_screen).manhattanLength() <= CLICK_THRESHOLD:
@@ -330,9 +376,11 @@ class NodeItem(QGraphicsObject):
             return
         press = self._press_screen
         on_close = self._press_on_close
+        on_add = self._press_on_add
         was_dragging = self.dragging
         self._press_screen = None
         self._press_on_close = False
+        self._press_on_add = False
         self.dragging = False
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.update()
@@ -341,6 +389,10 @@ class NodeItem(QGraphicsObject):
         if on_close:
             if self.close_rect().contains(event.pos()):
                 self.close_requested.emit(self.node_id)
+            return
+        if on_add:
+            if self.add_visible() and self.add_rect().contains(event.pos()):
+                self.add_requested.emit(self.node_id)
             return
         if (event.screenPos() - press).manhattanLength() <= CLICK_THRESHOLD:
             self.clicked.emit(self.node_id)
@@ -403,6 +455,7 @@ class MapView(QGraphicsView):
     node_activated = Signal(int)
     back_requested = Signal()
     new_page_requested = Signal(QPointF)
+    child_page_requested = Signal(int)
 
     def __init__(self, manager, parent=None):
         super().__init__(parent)
@@ -410,6 +463,7 @@ class MapView(QGraphicsView):
         self._manager = manager
         self._nodes: dict[int, NodeItem] = {}
         self._edges: dict[int, EdgeItem] = {}
+        self._parent_ids: set[int] = set()
         self._pan_last: QPoint | None = None
         self._fresh: set[int] = set()
         self._spin_timer = QTimer(self)
@@ -447,6 +501,10 @@ class MapView(QGraphicsView):
     def item_for(self, node_id: int) -> NodeItem | None:
         return self._nodes.get(node_id)
 
+    def add_button_pos(self, node_id: int) -> QPoint:
+        item = self._nodes[node_id]
+        return self.mapFromScene(item.mapToScene(item.add_rect().center()))
+
     def close_button_pos(self, node_id: int) -> QPoint:
         item = self._nodes[node_id]
         return self.mapFromScene(item.mapToScene(item.close_rect().center()))
@@ -459,13 +517,14 @@ class MapView(QGraphicsView):
         self.refresh()
         active = self._nodes.get(self._manager.graph.active_id)
         if active is not None:
-            self.centerOn(active)
+            self.centerOn(active.pos())
         self.setFocus(Qt.FocusReason.OtherFocusReason)
 
     def refresh(self) -> None:
         graph = self._manager.graph
         nodes = {node.id: node for node in graph.nodes()}
         scene = self.scene()
+        self._parent_ids = {node.parent_id for node in nodes.values() if node.parent_id is not None}
 
         for node_id in [i for i in self._nodes if i not in nodes]:
             scene.removeItem(self._nodes.pop(node_id))
@@ -476,6 +535,7 @@ class MapView(QGraphicsView):
                 item.clicked.connect(self.node_activated)
                 item.moved.connect(self._on_item_moved)
                 item.close_requested.connect(self._manager.close_page)
+                item.add_requested.connect(self.child_page_requested)
                 scene.addItem(item)
                 self._nodes[node.id] = item
             self._apply_node(item, node)
@@ -503,6 +563,7 @@ class MapView(QGraphicsView):
             icon=manager.icon_of(node.id),
             loading=manager.is_loading(node.id),
             fresh=node.id in self._fresh,
+            has_children=node.id in self._parent_ids,
         )
 
     def _sync_spinner(self) -> None:
