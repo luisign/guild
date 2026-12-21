@@ -6,17 +6,14 @@ from PySide6.QtCore import Qt, qInstallMessageHandler
 from PySide6.QtTest import QSignalSpy, QTest
 from shiboken6 import delete as delete_qobject
 from shiboken6 import isValid
-
 from guild.core.session import SessionPage, SessionSnapshot
 from guild.core.storage import NullStorage, Storage
 from guild.ui.browser_profile import create_normal_profile, create_private_profile
 from guild.ui.main_window import (
-    PRIVATE_BOOKMARKS_MESSAGE,
-    PRIVATE_HISTORY_MESSAGE,
-    PRIVATE_STAR_MESSAGE,
     MainWindow,
 )
 from guild.ui.window_manager import CASCADE_OFFSET, WindowManager
+from guild.i18n import tr
 from tests.helpers import element_center, make_page, run_js, serve_directory, show_and_settle, wait_until
 
 CTRL = Qt.KeyboardModifier.ControlModifier
@@ -127,17 +124,17 @@ def test_the_star_explains_that_private_windows_have_no_favorites(lone, pages):
     window.navigate(pages["a"])
     assert wait_until(lambda: window.page.title() == "Pagina A")
     assert not window.star_button.isEnabled()
-    assert window.star_button.toolTip() == PRIVATE_STAR_MESSAGE
+    assert window.star_button.toolTip() == tr("window.private_star")
     window.shortcuts["Ctrl+D"].activated.emit()
     assert not window.current_page_bookmarked
 
 def test_the_panels_explain_that_private_windows_keep_nothing(lone):
     window = lone()
     window.open_history()
-    assert window.history_panel.empty_label.text() == PRIVATE_HISTORY_MESSAGE
+    assert window.history_panel.empty_label.text() == tr("window.private_history")
     assert not window.history_panel.clear_button.isEnabled()
     window.open_bookmarks()
-    assert window.bookmarks_panel.empty_label.text() == PRIVATE_BOOKMARKS_MESSAGE
+    assert window.bookmarks_panel.empty_label.text() == tr("window.private_bookmarks")
 
 def test_the_normal_panels_keep_their_own_message(lone):
     window = lone(private=False, storage=NullStorage())
