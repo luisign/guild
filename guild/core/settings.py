@@ -4,6 +4,7 @@ from pathlib import Path
 from PySide6.QtCore import QObject, QSettings, Signal
 from guild.core import paths
 from guild.core.downloads import default_download_folder
+from guild.i18n import DEFAULT_LANGUAGE, LANGUAGES
 from guild.utils.constants import DEFAULT_SEARCH_ENGINE, SEARCH_ENGINES
 
 FILE_NAME = "guild.conf"
@@ -20,6 +21,7 @@ DEFAULT_THEME = THEME_SYSTEM
 
 KEY_STARTUP = "startup/mode"
 KEY_THEME = "appearance/theme"
+KEY_LANGUAGE = "appearance/language"
 KEY_ENGINE = "search/engine"
 KEY_FOLDER = "downloads/folder"
 
@@ -92,6 +94,19 @@ class Settings(QObject):
             return
         self._write(KEY_THEME, mode)
         self.changed.emit(KEY_THEME)
+
+    @property
+    def language(self) -> str:
+        value = self._read(KEY_LANGUAGE)
+        return value if value in LANGUAGES else DEFAULT_LANGUAGE
+
+    def set_language(self, code: str) -> None:
+        if code not in LANGUAGES:
+            raise ValueError(f"Idioma desconhecido: {code}")
+        if code == self.language:
+            return
+        self._write(KEY_LANGUAGE, code)
+        self.changed.emit(KEY_LANGUAGE)
 
     @property
     def search_engine(self) -> str:
