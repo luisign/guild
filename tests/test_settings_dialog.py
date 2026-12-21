@@ -10,16 +10,15 @@ from guild.core.settings import STARTUP_BLANK, STARTUP_RESTORE, Settings
 from guild.ui import settings_dialog as module
 from guild.ui.clear_data_dialog import MAX_WIDTH as CLEAR_MAX_WIDTH
 from guild.ui.settings_dialog import (
-    CLEAR_PRIVATE_TIP,
     MAX_WIDTH,
     MIN_BODY_HEIGHT,
     MIN_WIDTH,
-    PICKER_TITLE,
     ChoiceRow,
     SettingsDialog,
     pick_folder,
 )
 from guild.utils.constants import SEARCH_ENGINES
+from guild.i18n import tr
 
 def record(signal):
     calls = []
@@ -195,7 +194,7 @@ def test_a_private_window_cannot_clear_data_from_here(make_dialog):
     private.show()
     requested = record(private.clear_data_requested)
     assert not private.clear_button.isEnabled()
-    assert private.clear_button.toolTip() == CLEAR_PRIVATE_TIP
+    assert private.clear_button.toolTip() == tr("settings.privacy.clear_private_tip")
     click(private.clear_button)
     assert requested == []
 
@@ -267,6 +266,9 @@ def test_nothing_is_clipped_and_the_height_fits_exactly(dialog, settings, tmp_pa
     inside = dialog.contentsRect()
     children = [
         dialog.title,
+        dialog.theme_row,
+        dialog.language_row,
+        dialog.language_note,
         dialog.startup_row,
         dialog.startup_note,
         dialog.search_row,
@@ -280,7 +282,7 @@ def test_nothing_is_clipped_and_the_height_fits_exactly(dialog, settings, tmp_pa
     for child in children:
         rect = QRect(child.mapTo(dialog, child.rect().topLeft()), child.size())
         assert inside.contains(rect), child.objectName() or child.text()
-    for row in (dialog.startup_row, dialog.search_row):
+    for row in (dialog.theme_row, dialog.language_row, dialog.startup_row, dialog.search_row):
         for button in row.buttons.values():
             assert button.width() >= button.sizeHint().width()
             assert button.height() == 32
@@ -424,7 +426,7 @@ def test_the_default_folder_picker_asks_qt_and_treats_cancel_as_none(app, monkey
     monkeypatch.setattr(module.QFileDialog, "getExistingDirectory", staticmethod(fake))
     assert pick_folder(None, tmp_path) == "/escolhida"
     assert pick_folder(None, tmp_path) is None
-    assert calls == [(None, PICKER_TITLE, str(tmp_path)), (None, PICKER_TITLE, str(tmp_path))]
+    assert calls == [(None, tr("settings.downloads.picker"), str(tmp_path)), (None, tr("settings.downloads.picker"), str(tmp_path))]
 
 def test_the_dialog_uses_the_default_picker_when_none_is_given(app, settings):
     widget = SettingsDialog(settings)
@@ -433,5 +435,5 @@ def test_the_dialog_uses_the_default_picker_when_none_is_given(app, settings):
 
 def test_every_button_is_a_push_button_that_never_becomes_the_default(dialog):
     buttons = dialog.findChildren(QPushButton)
-    assert len(buttons) == 2 + 3 + 3 + 4
+    assert len(buttons) == 2 + 3 + 3 + 3 + 4
     assert all(not button.autoDefault() for button in buttons)
