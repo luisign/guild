@@ -12,7 +12,14 @@ STARTUP_RESTORE = "restore"
 STARTUP_BLANK = "blank"
 STARTUP_MODES = (STARTUP_RESTORE, STARTUP_BLANK)
 
+THEME_SYSTEM = "system"
+THEME_LIGHT = "light"
+THEME_DARK = "dark"
+THEME_MODES = (THEME_SYSTEM, THEME_LIGHT, THEME_DARK)
+DEFAULT_THEME = THEME_SYSTEM
+
 KEY_STARTUP = "startup/mode"
+KEY_THEME = "appearance/theme"
 KEY_ENGINE = "search/engine"
 KEY_FOLDER = "downloads/folder"
 
@@ -72,6 +79,19 @@ class Settings(QObject):
             return
         self._write(KEY_STARTUP, mode)
         self.changed.emit(KEY_STARTUP)
+
+    @property
+    def theme(self) -> str:
+        value = self._read(KEY_THEME)
+        return value if value in THEME_MODES else DEFAULT_THEME
+
+    def set_theme(self, mode: str) -> None:
+        if mode not in THEME_MODES:
+            raise ValueError(f"Tema desconhecido: {mode}")
+        if mode == self.theme:
+            return
+        self._write(KEY_THEME, mode)
+        self.changed.emit(KEY_THEME)
 
     @property
     def search_engine(self) -> str:
