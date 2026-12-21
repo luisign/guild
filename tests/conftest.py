@@ -9,10 +9,21 @@ os.environ["QTWEBENGINE_CHROMIUM_FLAGS"] = " ".join(_existing + [f for f in _fla
 
 import pytest
 
-
 @pytest.fixture(scope="session")
 def app():
     pytest.importorskip("PySide6.QtWebEngineWidgets")
     from PySide6.QtWidgets import QApplication
 
     return QApplication.instance() or QApplication([])
+
+@pytest.fixture(autouse=True)
+def _light_theme_after_each_test():
+    yield
+    from guild.ui import theme
+
+    if theme.apply("light"):
+        from PySide6.QtWidgets import QApplication
+
+        app = QApplication.instance()
+        if app is not None:
+            app.setPalette(theme.application_palette())
