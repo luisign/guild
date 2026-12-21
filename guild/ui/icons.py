@@ -1,7 +1,12 @@
 from __future__ import annotations
+from functools import lru_cache
+from weakref import WeakKeyDictionary
 from PySide6.QtCore import QByteArray, Qt
 from PySide6.QtGui import QIcon, QPainter, QPixmap
 from PySide6.QtSvg import QSvgRenderer
+from PySide6.QtWidgets import QAbstractButton, QLabel
+from shiboken6 import isValid
+from guild.ui import theme
 from guild.ui.theme import PALETTE
 
 _PATHS = {
@@ -48,7 +53,10 @@ def _svg(name: str, color: str) -> bytes:
     ).encode()
 
 def pixmap(name: str, color: str | None = None, size: int = 20) -> QPixmap:
-    color = color or PALETTE["icon"]
+    return _pixmap(name, color or PALETTE["icon"], size)
+
+@lru_cache(maxsize=512)
+def _pixmap(name: str, color: str, size: int) -> QPixmap:
     scale = 2
     pix = QPixmap(size * scale, size * scale)
     pix.fill(Qt.GlobalColor.transparent)
@@ -70,5 +78,38 @@ def tinted_icon(name: str, color: str, size: int = 20) -> QIcon:
     result.addPixmap(pixmap(name, color, size), QIcon.Mode.Normal)
     result.addPixmap(pixmap(name, PALETTE["icon_disabled"], size), QIcon.Mode.Disabled)
     return result
+
+def _color(spec: str | None) -> str | None:
+    if spec is None or spec.startswith("#"):
+        return spec
+    return PALETTE[spec]
+
+_buttons: WeakKeyDictionary = WeakKeyDictionary()
+_labels: WeakKeyDictionary = WeakKeyDictionary()
+
+def bind(button: QAbstractButton, name: str, size: int = 20, color: str | None = None) -> None:
+    _buttons[button] = (name, size, color)
+    _apply_button(button, name, size, color)
+
+def _apply_button(button: QAbstractButton, name: str, size: int, color: str | None) -> None:
+    tint = _color(color)
+    button.setIcon(icon(name, size) if tint is None else tinted_icon(name, tint, size))
+
+def bind_label(label: QLabel, name: str, color: str, size: int = 20) -> None:
+    _labels[label] = (name, color, size)
+    label.setPixmap(pixmap(name, _color(color), size))
+
+def unbind_label(label: QLabel) -> None:
+    _labels.pop(label, None)
+
+def refresh() -> None:
+    for button, (name, size, color) in list(_buttons.items()):
+        if isValid(button):
+            _apply_button(button, name, size, color)
+    for label, (name, color, size) in list(_labels.items()):
+        if isValid(label):
+            label.setPixmap(pixmap(name, _color(color), size))
+
+theme.notifier.changed.connect(refresh)
 
 NAMES = tuple(_PATHS)
