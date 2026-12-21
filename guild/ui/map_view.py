@@ -210,8 +210,8 @@ class NodeItem(QGraphicsObject):
         if not self._effects:
             return QColor(theme.PALETTE["surface"])
         gradient = QLinearGradient(body.topLeft(), body.bottomLeft())
-        gradient.setColorAt(0.0, QColor(255, 255, 255, 250))
-        gradient.setColorAt(1.0, QColor(249, 250, 249, 244))
+        gradient.setColorAt(0.0, QColor(*theme.NODE_FILL_TOP))
+        gradient.setColorAt(1.0, QColor(*theme.NODE_FILL_BOTTOM))
         return gradient
 
     def _paint_highlight(self, painter: QPainter, body: QRectF) -> None:
@@ -220,7 +220,7 @@ class NodeItem(QGraphicsObject):
         path.moveTo(inner.left() + RADIUS, inner.top())
         path.lineTo(inner.right() - RADIUS, inner.top())
         painter.setBrush(Qt.BrushStyle.NoBrush)
-        painter.setPen(QPen(QColor(255, 255, 255, 235), 1.0))
+        painter.setPen(QPen(QColor(*theme.NODE_HIGHLIGHT), 1.0))
         painter.drawPath(path)
 
     def _paint_shadow(self, painter: QPainter, rect: QRectF) -> None:
@@ -480,6 +480,7 @@ class MapView(QGraphicsView):
         self.setResizeAnchor(QGraphicsView.ViewportAnchor.AnchorViewCenter)
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
 
+        theme.notifier.changed.connect(self._on_theme_changed)
         manager.page_opened.connect(self._on_graph_changed)
         manager.page_closed.connect(self._on_graph_changed)
         manager.node_changed.connect(self._on_graph_changed)
@@ -500,6 +501,11 @@ class MapView(QGraphicsView):
 
     def item_for(self, node_id: int) -> NodeItem | None:
         return self._nodes.get(node_id)
+
+    def _on_theme_changed(self) -> None:
+        for item in self.scene().items():
+            item.update()
+        self.viewport().update()
 
     def add_button_pos(self, node_id: int) -> QPoint:
         item = self._nodes[node_id]
