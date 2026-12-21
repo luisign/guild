@@ -1,21 +1,11 @@
 from __future__ import annotations
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QVBoxLayout
+from guild.i18n import tr
 from guild.ui.glass import GlassFrame
 
 MAX_WIDTH = 440
 MIN_WIDTH = 300
-
-CONFIRM_TITLE = "Limpar dados de navegação?"
-CONFIRM_BODY = (
-    "Serão apagados o histórico de visitas, os cookies, o cache e as permissões salvas dos sites. "
-    "Você será desconectado dos sites que usam cookies para o login. "
-    "Favoritos, mapa e sessão não mudam, e as páginas abertas não são recarregadas."
-)
-CONFIRM_NOTE = "Dados que os próprios sites guardam no armazenamento local do navegador não são apagados nesta versão."
-DONE_TITLE = "Dados apagados"
-DONE_BODY = "O histórico, os cookies, o cache e as permissões salvas foram apagados."
-FAILED_TITLE = "Não foi possível apagar tudo"
 
 CONFIRM = "confirm"
 DONE = "done"
@@ -30,18 +20,18 @@ class ClearDataDialog(GlassFrame):
         self.setObjectName("ClearDataDialog")
         self._state = CONFIRM
 
-        self.title = QLabel(CONFIRM_TITLE)
+        self.title = QLabel(tr("clear.title"))
         self.title.setObjectName("ClearDataTitle")
-        self.body = QLabel(CONFIRM_BODY)
+        self.body = QLabel(tr("clear.body"))
         self.body.setObjectName("ClearDataBody")
         self.body.setWordWrap(True)
-        self.note = QLabel(CONFIRM_NOTE)
+        self.note = QLabel(tr("clear.note"))
         self.note.setObjectName("ClearDataNote")
         self.note.setWordWrap(True)
         for label in (self.title, self.body, self.note):
             label.setTextInteractionFlags(Qt.TextInteractionFlag.NoTextInteraction)
-        self.cancel_button = QPushButton("Cancelar")
-        self.confirm_button = QPushButton("Limpar dados")
+        self.cancel_button = QPushButton(tr("clear.cancel"))
+        self.confirm_button = QPushButton(tr("clear.confirm"))
         self.confirm_button.setObjectName("ClearDataConfirm")
         for button in (self.cancel_button, self.confirm_button):
             button.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -71,25 +61,26 @@ class ClearDataDialog(GlassFrame):
 
     def show_confirmation(self) -> None:
         self._state = CONFIRM
-        self.title.setText(CONFIRM_TITLE)
-        self.body.setText(CONFIRM_BODY)
+        self.title.setText(tr("clear.title"))
+        self.body.setText(tr("clear.body"))
         self.note.show()
-        self.cancel_button.setText("Cancelar")
+        self.cancel_button.setText(tr("clear.cancel"))
         self.confirm_button.show()
         self.confirm_button.setEnabled(True)
 
     def show_result(self, failed: list[str]) -> None:
         self.note.hide()
         self.confirm_button.hide()
-        self.cancel_button.setText("Fechar")
+        self.cancel_button.setText(tr("clear.close"))
         if failed:
             self._state = FAILED
-            self.title.setText(FAILED_TITLE)
-            self.body.setText(f"Falhou: {', '.join(failed)}. O restante foi apagado.")
+            self.title.setText(tr("clear.failed_title"))
+            items = ", ".join(tr(f"clear.item.{name}") for name in failed)
+            self.body.setText(tr("clear.failed_body", items=items))
         else:
             self._state = DONE
-            self.title.setText(DONE_TITLE)
-            self.body.setText(DONE_BODY)
+            self.title.setText(tr("clear.done_title"))
+            self.body.setText(tr("clear.done_body"))
 
     def fit_to(self, available: int) -> None:
         width = max(MIN_WIDTH, min(MAX_WIDTH, available))
