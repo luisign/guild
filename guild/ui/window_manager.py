@@ -10,6 +10,7 @@ from guild.core.session import SessionSnapshot
 from guild.core.session_recorder import SAVE_DELAY_MS, SessionRecorder
 from guild.core.settings import Settings
 from guild.core.storage import NullStorage
+from guild.ui.appearance import Appearance
 from guild.ui.browser_profile import create_private_profile
 from guild.ui.main_window import MainWindow
 from guild.utils.constants import BLANK_URL
@@ -32,6 +33,7 @@ class WindowManager(QObject):
     ):
         super().__init__(parent)
         self._settings = settings if settings is not None else Settings(parent=self)
+        self._appearance = Appearance(self._settings, parent=self)
         self._search_template = search_template
         self._profile = profile
         self._storage = storage if storage is not None else NullStorage()
