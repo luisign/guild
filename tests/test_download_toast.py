@@ -6,8 +6,6 @@ from PySide6.QtWebEngineCore import QWebEngineDownloadRequest
 from guild.core.downloads import DownloadItem, DownloadState
 from guild.ui.download_toast import (
     BAR_STEPS,
-    CANCEL_TIP,
-    DISMISS_TIP,
     MAX_ROWS,
     MAX_WIDTH,
     MIN_WIDTH,
@@ -19,6 +17,7 @@ from guild.ui.download_toast import (
     status_text,
 )
 from guild.ui.theme import stylesheet
+from guild.i18n import tr
 from tests.helpers import wait_until
 from tests.test_downloads import FakeRequest, record
 
@@ -110,7 +109,7 @@ def test_the_button_cancels_an_active_download(toast, make_item):
     toast.add_item(item)
     toast.show()
     row = toast.rows[0]
-    assert row.button.toolTip() == CANCEL_TIP
+    assert row.button.toolTip() == tr("download.cancel_tip")
     row.button.click()
     assert request.cancelled == 1
     assert item.state is DownloadState.CANCELLED
@@ -123,7 +122,7 @@ def test_the_button_dismisses_a_finished_download(toast, make_item):
     toast.show()
     request.stateChanged.emit(_State.DownloadCompleted)
     row = toast.rows[0]
-    assert row.button.toolTip() == DISMISS_TIP
+    assert row.button.toolTip() == tr("download.dismiss_tip")
     row.button.click()
     assert toast.rows == []
     assert not toast.isVisible()
