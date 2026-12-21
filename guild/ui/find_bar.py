@@ -1,10 +1,8 @@
 from __future__ import annotations
-
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QLineEdit, QToolButton
-
 from guild.ui.glass import GlassFrame
-from guild.ui.icons import icon
+from guild.ui import icons
 
 class _FindField(QLineEdit):
     next_requested = Signal()
@@ -66,7 +64,7 @@ class FindBar(GlassFrame):
     @staticmethod
     def _button(icon_name: str, tooltip: str) -> QToolButton:
         button = QToolButton()
-        button.setIcon(icon(icon_name, 18))
+        icons.bind(button, icon_name, 18)
         button.setToolTip(tooltip)
         button.setAutoRaise(True)
         return button
