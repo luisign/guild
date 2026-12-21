@@ -2,6 +2,7 @@ from __future__ import annotations
 from PySide6.QtCore import Qt, QTimer, Signal
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QProgressBar, QSizePolicy, QToolButton, QVBoxLayout, QWidget
 from guild.core.downloads import DownloadItem, DownloadState, format_size
+from guild.i18n import tr
 from guild.ui.glass import GlassFrame
 from guild.ui import icons
 
@@ -19,8 +20,6 @@ DONE_MS = 6000
 CANCELLED_MS = 3000
 FAILED_MS = 10000
 
-CANCEL_TIP = "Cancelar download"
-DISMISS_TIP = "Dispensar"
 
 class ElidedLabel(QLabel):
     def __init__(self, parent=None):
@@ -47,17 +46,17 @@ class ElidedLabel(QLabel):
 def status_text(item: DownloadItem) -> str:
     if item.state is DownloadState.ACTIVE:
         if item.received <= 0:
-            return "Iniciando…"
+            return tr("download.starting")
         if item.total > 0:
             percent = int(min(1.0, item.received / item.total) * 100)
-            return f"{format_size(item.received)} de {format_size(item.total)} · {percent}%"
+            return tr("download.progress", received=format_size(item.received), total=format_size(item.total), percent=percent)
         return format_size(item.received)
     if item.state is DownloadState.DONE:
         place = item.folder.name or str(item.folder)
-        return f"Concluído · {format_size(item.total)} · em {place}"
+        return tr("download.done", size=format_size(item.total), place=place)
     if item.state is DownloadState.CANCELLED:
-        return "Cancelado"
-    return f"Falhou: {item.failure}"
+        return tr("download.cancelled")
+    return tr("download.failed", reason=item.failure)
 
 class DownloadRow(QWidget):
     dismissed = Signal(object)
@@ -113,7 +112,7 @@ class DownloadRow(QWidget):
         self.status.set_full_text(status_text(item))
         self.setToolTip(str(item.path))
         if item.active:
-            self.button.setToolTip(CANCEL_TIP)
+            self.button.setToolTip(tr("download.cancel_tip"))
             self.bar.setVisible(True)
             if item.progress is None:
                 self.bar.setRange(0, 0)
@@ -121,7 +120,7 @@ class DownloadRow(QWidget):
                 self.bar.setRange(0, BAR_STEPS)
                 self.bar.setValue(int(item.progress * BAR_STEPS))
         else:
-            self.button.setToolTip(DISMISS_TIP)
+            self.button.setToolTip(tr("download.dismiss_tip"))
             self.bar.setVisible(False)
             if not self._timer.isActive():
                 self._timer.start(self._expiry[item.state])
@@ -190,7 +189,7 @@ class DownloadToast(GlassFrame):
         hidden = len(self._rows) - MAX_ROWS
         self.more.setVisible(hidden > 0)
         if hidden > 0:
-            self.more.setText(f"e mais {hidden}")
+            self.more.setText(tr("download.more", count=hidden))
         self.setVisible(bool(self._rows))
 
     def fit_to(self, available: int) -> None:
