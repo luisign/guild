@@ -1,12 +1,9 @@
 from __future__ import annotations
-
 from dataclasses import dataclass, field
 from urllib.parse import urlsplit
-
 from guild.core import map_layout
+from guild.i18n import tr
 from guild.utils.constants import BLANK_URL
-
-DEFAULT_TITLE = "Nova página"
 
 def domain_of(url: str) -> str:
     try:
@@ -35,7 +32,7 @@ class PageNode:
 
     @property
     def display_title(self) -> str:
-        return self.title.strip() or self.domain or DEFAULT_TITLE
+        return self.title.strip() or self.domain or tr("page.default_title")
 
 @dataclass(frozen=True)
 class CloseResult:
