@@ -6,8 +6,8 @@ from PySide6.QtCore import QObject, Signal
 from PySide6.QtTest import QTest
 from PySide6.QtWebEngineCore import QWebEngineDownloadRequest
 from guild.core import downloads as downloads_module
+from guild.i18n import tr
 from guild.core.downloads import (
-    DEFAULT_FAILURE,
     MAX_NAME_BYTES,
     DownloadController,
     DownloadItem,
@@ -225,10 +225,10 @@ def test_format_size(value, expected):
         (_Reason.FileAccessDenied, "sem permissão para gravar na pasta"),
         (_Reason.NetworkDisconnected, "conexão perdida"),
         (38, "o servidor encerrou antes do fim"),
-        (_Reason.NoReason, DEFAULT_FAILURE),
-        (999, DEFAULT_FAILURE),
-        ("lixo", DEFAULT_FAILURE),
-        (None, DEFAULT_FAILURE),
+        (_Reason.NoReason, tr("download.fail.default")),
+        (999, tr("download.fail.default")),
+        ("lixo", tr("download.fail.default")),
+        (None, tr("download.fail.default")),
     ],
 )
 def test_describe_failure(reason, expected):
@@ -351,7 +351,7 @@ def test_a_request_deleted_by_qt_fails_the_item_instead_of_crashing(request_for_
     request_for_item.deleted = True
     request_for_item.receivedBytesChanged.emit()
     assert item.state is DownloadState.FAILED
-    assert item.failure == DEFAULT_FAILURE
+    assert item.failure == tr("download.fail.default")
 
 def test_cancelling_a_request_deleted_by_qt_does_not_crash(request_for_item, tmp_path):
     item = DownloadItem("file.bin", tmp_path, request_for_item)
