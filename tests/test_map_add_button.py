@@ -10,7 +10,8 @@ from guild.core import map_layout
 from guild.core.page_manager import PageManager
 from guild.ui import theme
 from guild.ui.main_window import MainWindow
-from guild.ui.map_view import ADD_GAP, ADD_SIZE, ADD_TIP, CLICK_THRESHOLD, MapView
+from guild.ui.map_view import ADD_GAP, ADD_SIZE, CLICK_THRESHOLD, MapView
+from guild.i18n import tr
 from tests.helpers import show_and_settle, wait_until
 
 LEFT = Qt.MouseButton.LeftButton
@@ -205,7 +206,7 @@ def test_hovering_the_button_highlights_it_without_highlighting_the_card(setup):
     assert item.add_hovered
     assert not item.hovered
     assert not item.close_visible()
-    assert item.toolTip() == ADD_TIP
+    assert item.toolTip() == tr("map.add_tip")
 
 def test_hovering_the_card_highlights_the_card_and_not_the_button(setup):
     manager, view, root, child = setup
@@ -213,7 +214,7 @@ def test_hovering_the_card_highlights_the_card_and_not_the_button(setup):
     hover(view, card_point(view, child, -60, 0))
     assert item.hovered
     assert not item.add_hovered
-    assert item.toolTip() == item.page_tip != ADD_TIP
+    assert item.toolTip() == item.page_tip != tr("map.add_tip")
 
 def test_leaving_the_item_clears_every_hover_state(setup):
     manager, view, root, child = setup
@@ -367,3 +368,14 @@ def test_pages_can_be_chained_with_the_plus(window):
     third = window.manager.graph.active
     assert third.parent_id == second
     assert window.manager.graph.get(second).parent_id == first
+
+@pytest.mark.parametrize(("code", "expected"), [("pt-BR", "Nova página conectada"), ("en", "New connected page"), ("es", "Nueva página conectada")])
+def test_the_add_button_tooltip_follows_the_language(setup, code, expected):
+    from guild import i18n
+
+    i18n.set_language(code)
+    manager, view, root, child = setup
+    item = view.item_for(child)
+    hover(view, view.add_button_pos(child))
+    assert item.add_hovered
+    assert item.toolTip() == expected
