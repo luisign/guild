@@ -1,11 +1,19 @@
 from __future__ import annotations
-
+from guild.i18n import tr
 from guild.ui.list_panel import ListPanel, PanelRow
 
 class BookmarksPanel(ListPanel):
-    heading = "Favoritos"
-    search_hint = "Pesquisar nos favoritos"
-    empty_message = "Nenhum favorito ainda. Use a estrela na barra de endereço ou Ctrl+D."
+    @property
+    def heading(self) -> str:
+        return tr("bookmarks.heading")
+
+    @property
+    def search_hint(self) -> str:
+        return tr("bookmarks.search")
+
+    @property
+    def empty_message(self) -> str:
+        return tr("bookmarks.empty")
 
     def fetch(self, query: str) -> list[PanelRow]:
         return [
