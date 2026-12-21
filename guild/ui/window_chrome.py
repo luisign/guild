@@ -1,10 +1,10 @@
 from __future__ import annotations
 from PySide6.QtCore import QObject, QPoint, QRect, QRectF, QSize, Qt, Signal
-from PySide6.QtGui import QColor, QIcon, QLinearGradient, QPainter, QPainterPath, QPen, QRegion
+from PySide6.QtGui import QColor, QLinearGradient, QPainter, QPainterPath, QPen, QRegion
 from PySide6.QtWidgets import QHBoxLayout, QMainWindow, QToolButton, QWidget
 from guild.ui import icons
 from guild.ui.glass import GlassFrame
-from guild.ui.theme import PALETTE, effects_enabled
+from guild.ui.theme import PALETTE, effects_enabled, notifier
 
 RESIZE_MARGIN = 8
 RESIZE_CORNER = 16
@@ -73,6 +73,7 @@ class RoundedBody(QWidget):
         super().__init__(parent)
         self.setObjectName("WindowBody")
         self._radius = 0
+        notifier.changed.connect(self.update)
 
     @property
     def radius(self) -> int:
@@ -123,6 +124,7 @@ class WindowFrame(QWidget):
         self._margin = margin
         self._radius = 0
         self._shadow = False
+        notifier.changed.connect(self.update)
         layout = QHBoxLayout(self)
         layout.setContentsMargins(margin, margin, margin, margin)
         layout.setSpacing(0)
@@ -208,16 +210,14 @@ class TopBar(GlassFrame):
 class CloseButton(QToolButton):
     def __init__(self, parent=None):
         super().__init__(parent)
-        self._normal = icons.icon("close", BUTTON_ICON_SIZE)
-        self._hover = QIcon(icons.pixmap("close", HOVER_ICON_COLOR, BUTTON_ICON_SIZE))
-        self.setIcon(self._normal)
+        icons.bind(self, "close", BUTTON_ICON_SIZE)
 
     def enterEvent(self, event):
-        self.setIcon(self._hover)
+        icons.bind(self, "close", BUTTON_ICON_SIZE, HOVER_ICON_COLOR)
         super().enterEvent(event)
 
     def leaveEvent(self, event):
-        self.setIcon(self._normal)
+        icons.bind(self, "close", BUTTON_ICON_SIZE)
         super().leaveEvent(event)
 
 class WindowControls(QWidget):
@@ -240,7 +240,7 @@ class WindowControls(QWidget):
     def _make_button(button: QToolButton, icon_name: str | None, object_name: str, tooltip: str) -> QToolButton:
         button.setObjectName(object_name)
         if icon_name is not None:
-            button.setIcon(icons.icon(icon_name, BUTTON_ICON_SIZE))
+            icons.bind(button, icon_name, BUTTON_ICON_SIZE)
         button.setIconSize(QSize(BUTTON_ICON_SIZE, BUTTON_ICON_SIZE))
         button.setToolTip(tooltip)
         button.setAccessibleName(tooltip)
@@ -255,7 +255,7 @@ class WindowControls(QWidget):
 
     def sync(self) -> None:
         maximized = self._window.isMaximized()
-        self.maximize_button.setIcon(icons.icon("restore" if maximized else "maximize", BUTTON_ICON_SIZE))
+        icons.bind(self.maximize_button, "restore" if maximized else "maximize", BUTTON_ICON_SIZE)
         tooltip = "Restaurar" if maximized else "Maximizar"
         self.maximize_button.setToolTip(tooltip)
         self.maximize_button.setAccessibleName(tooltip)
