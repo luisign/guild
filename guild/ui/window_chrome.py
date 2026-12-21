@@ -1,5 +1,4 @@
 from __future__ import annotations
-import math
 from PySide6.QtCore import QObject, QPoint, QRect, QRectF, QSize, Qt, Signal
 from PySide6.QtGui import QColor, QIcon, QLinearGradient, QPainter, QPainterPath, QPen, QRegion
 from PySide6.QtWidgets import QHBoxLayout, QMainWindow, QToolButton, QWidget
@@ -52,17 +51,24 @@ def grip_metrics(window_margin: int) -> tuple[int, int]:
         return RESIZE_MARGIN, RESIZE_CORNER
     return window_margin + GRIP_INNER, window_margin + RESIZE_CORNER
 
-def rounded_region(size: QSize, radius: int) -> QRegion:
+def top_rounded_path(rect: QRectF, radius: float) -> QPainterPath:
     path = QPainterPath()
-    path.addRoundedRect(QRectF(0, 0, size.width(), size.height()), radius, radius)
+    radius = max(0.0, min(radius, rect.width() / 2, rect.height()))
+    diameter = 2 * radius
+    path.moveTo(rect.left(), rect.bottom())
+    path.lineTo(rect.left(), rect.top() + radius)
+    path.arcTo(QRectF(rect.left(), rect.top(), diameter, diameter), 180, -90)
+    path.lineTo(rect.right() - radius, rect.top())
+    path.arcTo(QRectF(rect.right() - diameter, rect.top(), diameter, diameter), 90, -90)
+    path.lineTo(rect.right(), rect.bottom())
+    path.closeSubpath()
+    return path
+
+def rounded_region(size: QSize, radius: int) -> QRegion:
+    path = top_rounded_path(QRectF(0, 0, size.width(), size.height()), radius)
     return QRegion(path.toFillPolygon().toPolygon())
 
-def corner_clearance(radius: int) -> int:
-    return math.ceil(radius * (1 - math.sqrt(0.5)))
-
 class RoundedBody(QWidget):
-    radius_changed = Signal(int)
-
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setObjectName("WindowBody")
@@ -78,7 +84,6 @@ class RoundedBody(QWidget):
         self._radius = radius
         self._apply_mask()
         self.update()
-        self.radius_changed.emit(radius)
 
     def _brush(self):
         if not effects_enabled():
@@ -97,7 +102,7 @@ class RoundedBody(QWidget):
             painter.setBrush(self._brush())
             painter.setPen(QPen(QColor(PALETTE["border"]), 1))
             ring = QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5)
-            painter.drawRoundedRect(ring, self._radius - 0.5, self._radius - 0.5)
+            painter.drawPath(top_rounded_path(ring, self._radius - 0.5))
         painter.end()
 
     def _apply_mask(self) -> None:
@@ -154,7 +159,7 @@ class WindowFrame(QWidget):
                 fade = 1.0 - distance / (self._margin + 1)
                 painter.setPen(QPen(QColor(0, 0, 0, int(SHADOW_ALPHA * fade * fade))))
                 reach = distance - 0.5
-                painter.drawRoundedRect(body.adjusted(-reach, -reach, reach, reach), self._radius + reach, self._radius + reach)
+                painter.drawPath(top_rounded_path(body.adjusted(-reach, -reach, reach, reach), self._radius + reach))
         painter.end()
 
 class EdgeGrip(QWidget):
