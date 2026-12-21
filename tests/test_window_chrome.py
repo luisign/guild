@@ -2,11 +2,10 @@ import pytest
 
 pytest.importorskip("PySide6.QtWebEngineWidgets")
 
-from PySide6.QtCore import QEvent, QPoint, QSize, Qt
+from PySide6.QtCore import QEvent, QPoint, QPointF, QRect, QRectF, QSize, Qt
 from PySide6.QtGui import QColor, QEnterEvent, QImage, QRegion, QWindow
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QWidget
-
 from guild.ui.main_window import MainWindow
 from guild.ui.theme import PALETTE, effects_enabled
 from guild.ui.window_chrome import (
@@ -19,11 +18,11 @@ from guild.ui.window_chrome import (
     RoundedBody,
     TopBar,
     WindowChrome,
-    corner_clearance,
     cursor_for,
     grip_metrics,
     grip_rect,
     rounded_region,
+    top_rounded_path,
 )
 from tests.helpers import show_and_settle, wait_until
 
@@ -357,21 +356,39 @@ def render_frame(window) -> QImage:
     frame.render(image, QPoint(0, 0), QRegion(), QWidget.RenderFlag.DrawChildren)
     return image
 
-def test_the_region_of_a_rounded_body_cuts_the_corners_and_keeps_the_rest():
+def test_the_region_of_a_rounded_body_cuts_the_top_corners_and_keeps_the_rest():
     region = rounded_region(QSize(200, 120), 16)
     assert not region.contains(QPoint(0, 0))
     assert not region.contains(QPoint(199, 0))
-    assert not region.contains(QPoint(0, 119))
-    assert not region.contains(QPoint(199, 119))
     assert not region.contains(QPoint(2, 2))
+    assert not region.contains(QPoint(197, 2))
+    assert not region.contains(QPoint(0, 3))
+    assert region.contains(QPoint(0, 119))
+    assert region.contains(QPoint(199, 119))
+    assert region.contains(QPoint(1, 118))
+    assert region.contains(QPoint(198, 118))
     assert region.contains(QPoint(100, 60))
     assert region.contains(QPoint(16, 0))
+    assert region.contains(QPoint(183, 0))
+    assert region.contains(QPoint(0, 17))
     assert region.contains(QPoint(0, 60))
     assert region.contains(QPoint(100, 0))
     assert region.contains(QPoint(100, 119))
     assert region.contains(QPoint(199, 60))
-    assert region.contains(QPoint(183, 119))
     assert region.boundingRect().size() == QSize(200, 120)
+
+def test_the_top_rounded_path_has_square_bottom_corners_and_handles_extremes():
+    path = top_rounded_path(QRectF(0, 0, 100, 60), 12)
+    assert path.contains(QPointF(1, 59))
+    assert path.contains(QPointF(99, 59))
+    assert not path.contains(QPointF(1, 1))
+    assert not path.contains(QPointF(99, 1))
+    assert path.contains(QPointF(50, 1))
+    flat = top_rounded_path(QRectF(0, 0, 100, 60), 0)
+    assert flat.contains(QPointF(1, 1)) and flat.contains(QPointF(99, 59))
+    huge = top_rounded_path(QRectF(0, 0, 40, 60), 500)
+    assert huge.contains(QPointF(20, 30)) and huge.contains(QPointF(1, 59))
+    assert not huge.contains(QPointF(1, 1))
 
 def test_a_bigger_radius_cuts_more_of_the_corner():
     small = rounded_region(QSize(200, 120), 8)
@@ -388,7 +405,9 @@ def test_the_body_has_rounded_corners_and_the_frame_follows(window):
     assert not body.mask().isEmpty()
     mask = body.mask()
     assert not mask.contains(QPoint(0, 0))
-    assert not mask.contains(QPoint(body.width() - 1, body.height() - 1))
+    assert not mask.contains(QPoint(body.width() - 1, 0))
+    assert mask.contains(QPoint(0, body.height() - 1))
+    assert mask.contains(QPoint(body.width() - 1, body.height() - 1))
     assert mask.contains(QPoint(body.width() // 2, body.height() // 2))
     assert mask.contains(QPoint(WINDOW_RADIUS, 0))
 
@@ -397,18 +416,19 @@ def test_the_rounded_corners_follow_the_window_size(window):
     body = window.chrome.body
     assert wait_until(lambda: body.width() == 820 - 2 * WINDOW_MARGIN, 3000)
     mask = body.mask()
-    assert not mask.contains(QPoint(body.width() - 1, body.height() - 1))
-    assert mask.contains(QPoint(body.width() - 1 - WINDOW_RADIUS, body.height() - 1))
+    assert not mask.contains(QPoint(body.width() - 1, 0))
+    assert mask.contains(QPoint(body.width() - 1, body.height() - 1))
+    assert mask.contains(QPoint(body.width() - 1 - WINDOW_RADIUS, 0))
     assert mask.boundingRect().size() == body.size()
 
-def test_the_four_corners_of_the_page_are_see_through_and_the_edges_are_not(window):
+def test_the_top_corners_are_see_through_and_the_bottom_corners_and_edges_are_not(window):
     image = render_frame(window)
     left, top = WINDOW_MARGIN, WINDOW_MARGIN
     right, bottom = window.width() - WINDOW_MARGIN - 1, window.height() - WINDOW_MARGIN - 1
-    for x, y in ((left, top), (right, top), (left, bottom), (right, bottom)):
+    for x, y in ((left, top), (right, top)):
         assert image.pixelColor(x, y).alpha() < 128, (x, y)
     middle_x, middle_y = window.width() // 2, window.height() // 2
-    for x, y in ((left, middle_y), (right, middle_y), (middle_x, bottom)):
+    for x, y in ((left, bottom), (right, bottom), (left, middle_y), (right, middle_y), (middle_x, bottom)):
         assert image.pixelColor(x, y).alpha() == 255, (x, y)
     assert image.pixelColor(left + WINDOW_RADIUS, top).alpha() == 255
     assert image.pixelColor(left, top + WINDOW_RADIUS).alpha() == 255
@@ -423,6 +443,10 @@ def test_the_shadow_follows_the_curve_of_the_corner(window):
     assert corner * 2 < straight
     far = image.pixelColor(WINDOW_MARGIN - 1, WINDOW_MARGIN + WINDOW_RADIUS).alpha()
     assert far > corner
+    below = window.height() - WINDOW_MARGIN
+    square = image.pixelColor(WINDOW_MARGIN - 1, below).alpha()
+    assert square > corner * 2
+    assert image.pixelColor(window.width() - WINDOW_MARGIN, below).alpha() > corner * 2
 
 def test_the_edge_of_the_curve_is_smooth_not_stair_stepped(window, monkeypatch):
     monkeypatch.setenv("GUILD_NO_EFFECTS", "1")
@@ -508,7 +532,9 @@ def test_the_body_paints_its_own_edge_so_no_pixel_is_left_to_the_frame(window):
         assert pixel.alpha() == 255, (x, y)
         assert (pixel.red(), pixel.green(), pixel.blue()) == (border.red(), border.green(), border.blue()), (x, y)
     assert image.pixelColor(0, 0).alpha() < 128
-    assert image.pixelColor(width - 1, height - 1).alpha() < 128
+    assert image.pixelColor(width - 1, 0).alpha() < 128
+    assert image.pixelColor(0, height - 1).alpha() == 255
+    assert image.pixelColor(width - 1, height - 1).alpha() == 255
     assert image.pixelColor(middle_x, middle_y).alpha() == 255
 
 def test_the_body_fills_itself_flat_when_there_are_no_corners(app):
@@ -542,12 +568,6 @@ def test_the_body_background_is_a_gradient_with_effects_and_flat_without(window,
         pixel = flat.pixelColor(x, y)
         assert (pixel.red(), pixel.green(), pixel.blue()) == (background.red(), background.green(), background.blue())
 
-def test_the_corner_clearance_grows_with_the_radius_and_is_zero_without_one():
-    assert corner_clearance(0) == 0
-    assert corner_clearance(16) == 5
-    assert corner_clearance(10) == 3
-    assert corner_clearance(32) > corner_clearance(16) > corner_clearance(8)
-
 def page_corners(window, widget) -> list[QPoint]:
     body = window.chrome.body
     rect = widget.contentsRect() if hasattr(widget, "contentsRect") else widget.rect()
@@ -568,28 +588,45 @@ def test_the_page_never_reaches_the_cut_corners(window):
         for point in page_corners(window, widget):
             assert mask.contains(point), (widget, point)
 
-def test_the_page_would_reach_the_cut_corners_without_the_clearance(window):
-    window.content.setContentsMargins(0, 0, 0, 0)
-    mask = window.chrome.body.mask()
-    corners = page_corners(window, window.manager.stack)
-    assert any(not mask.contains(point) for point in corners)
+def body_rect_of(window, widget) -> QRect:
+    body = window.chrome.body
+    return QRect(widget.mapTo(body, QPoint(0, 0)), widget.size())
 
-def test_the_page_keeps_its_clearance_after_a_resize(window):
-    window.resize(760, 480)
-    assert wait_until(lambda: window.chrome.body.width() == 760 - 2 * WINDOW_MARGIN, 3000)
-    mask = window.chrome.body.mask()
-    for point in page_corners(window, window.manager.stack):
-        assert mask.contains(point)
-
-def test_the_page_uses_the_whole_window_again_when_maximized(window):
-    window.showMaximized()
-    assert wait_until(lambda: window.chrome.body.radius == 0, 3000)
+def test_the_page_fills_the_sides_and_the_bottom_of_the_window_with_no_strip(window):
+    body = window.chrome.body
+    area = body_rect_of(window, window.content)
+    assert area.left() == 0
+    assert area.right() == body.width() - 1
+    assert area.bottom() == body.height() - 1
     margins = window.content.contentsMargins()
     assert (margins.left(), margins.top(), margins.right(), margins.bottom()) == (0, 0, 0, 0)
+    for widget in (window.manager.stack, window.map_view):
+        window.content.setCurrentWidget(widget)
+        QTest.qWait(50)
+        assert body_rect_of(window, widget) == area
+
+def test_the_page_keeps_filling_the_window_after_a_resize(window):
+    window.resize(760, 480)
+    body = window.chrome.body
+    assert wait_until(lambda: body.width() == 760 - 2 * WINDOW_MARGIN, 3000)
+    area = body_rect_of(window, window.content)
+    assert (area.left(), area.right(), area.bottom()) == (0, body.width() - 1, body.height() - 1)
+
+def test_the_bar_keeps_its_place_inside_the_body(window):
+    body = window.chrome.body
+    bar = body_rect_of(window, window.top_bar)
+    assert bar.left() == 2
+    assert bar.right() == body.width() - 3
+    assert bar.top() == 2
+    assert body_rect_of(window, window.content).top() == bar.bottom() + 1
+
+def test_the_page_fills_the_whole_window_when_maximized_and_after_restore(window):
+    window.showMaximized()
+    assert wait_until(lambda: window.chrome.body.radius == 0, 3000)
+    body = window.chrome.body
+    assert wait_until(lambda: body_rect_of(window, window.content).right() == body.width() - 1, 3000)
+    assert body_rect_of(window, window.content).bottom() == body.height() - 1
     window.showNormal()
     assert wait_until(lambda: window.chrome.body.radius == WINDOW_RADIUS, 3000)
-    margins = window.content.contentsMargins()
-    clearance = corner_clearance(WINDOW_RADIUS)
-    assert margins.bottom() == clearance
-    assert margins.left() == margins.right() == max(0, clearance - 2)
-    assert margins.top() == 0
+    assert wait_until(lambda: body_rect_of(window, window.content).right() == body.width() - 1, 3000)
+    assert body_rect_of(window, window.content).bottom() == body.height() - 1
