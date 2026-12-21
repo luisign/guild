@@ -1,8 +1,8 @@
 import random
 import pytest
-
 from guild.core import map_layout
-from guild.core.navigation_graph import DEFAULT_TITLE, NavigationGraph, domain_of
+from guild.core.navigation_graph import NavigationGraph, domain_of
+from guild.i18n import tr
 
 def make(*specs):
     graph = NavigationGraph()
@@ -100,7 +100,7 @@ def test_display_title_prefers_title_then_domain_then_default():
     graph.update(node.id, title="  Página de exemplo ")
     assert node.display_title == "Página de exemplo"
     graph.update(node.id, title="   ", url="about:blank")
-    assert node.display_title == DEFAULT_TITLE
+    assert node.display_title == tr("page.default_title")
 
 def test_update_changes_existing_node_without_creating_another():
     graph, (node,) = make(None)
