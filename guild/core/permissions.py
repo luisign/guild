@@ -1,7 +1,7 @@
 from __future__ import annotations
-
 from PySide6.QtCore import QObject, QUrl, Signal
 from PySide6.QtWebEngineCore import QWebEnginePermission
+from guild.i18n import tr
 
 PermissionType = QWebEnginePermission.PermissionType
 
@@ -10,28 +10,27 @@ BLOCK = "block"
 DISMISS = "dismiss"
 DECISIONS = (ALLOW, BLOCK, DISMISS)
 
-LOCAL_ORIGIN_LABEL = "Esta página local"
-
-_PHRASES = {
-    PermissionType.MediaVideoCapture: "usar sua câmera",
-    PermissionType.MediaAudioCapture: "usar seu microfone",
-    PermissionType.MediaAudioVideoCapture: "usar sua câmera e seu microfone",
-    PermissionType.DesktopVideoCapture: "compartilhar sua tela",
-    PermissionType.DesktopAudioVideoCapture: "compartilhar sua tela e o áudio do computador",
-    PermissionType.Geolocation: "saber sua localização",
-    PermissionType.Notifications: "mostrar notificações",
-    PermissionType.ClipboardReadWrite: "ler e alterar a área de transferência",
-    PermissionType.LocalFontsAccess: "ver as fontes instaladas no computador",
-    PermissionType.MouseLock: "controlar o ponteiro do mouse",
+_PHRASE_KEYS = {
+    PermissionType.MediaVideoCapture: "permission.phrase.camera",
+    PermissionType.MediaAudioCapture: "permission.phrase.microphone",
+    PermissionType.MediaAudioVideoCapture: "permission.phrase.camera_microphone",
+    PermissionType.DesktopVideoCapture: "permission.phrase.screen",
+    PermissionType.DesktopAudioVideoCapture: "permission.phrase.screen_audio",
+    PermissionType.Geolocation: "permission.phrase.location",
+    PermissionType.Notifications: "permission.phrase.notifications",
+    PermissionType.ClipboardReadWrite: "permission.phrase.clipboard",
+    PermissionType.LocalFontsAccess: "permission.phrase.fonts",
+    PermissionType.MouseLock: "permission.phrase.mouse_lock",
 }
 
 def phrase_for(permission_type) -> str | None:
-    return _PHRASES.get(permission_type)
+    key = _PHRASE_KEYS.get(permission_type)
+    return None if key is None else tr(key)
 
 def origin_label(origin: QUrl) -> str:
     host = origin.host()
     if not host:
-        return LOCAL_ORIGIN_LABEL
+        return tr("permission.local_origin")
     if host.isascii():
         return host
     return bytes(QUrl.toAce(host)).decode("ascii")
