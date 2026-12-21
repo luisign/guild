@@ -1,22 +1,19 @@
 import pytest
-
 pytest.importorskip("PySide6.QtWebEngineWidgets")
-
 from PySide6.QtCore import Qt, QUrl
 from PySide6.QtGui import QKeyEvent
 from PySide6.QtTest import QTest
 from PySide6.QtWebEngineCore import QWebEnginePermission
-
 from guild.core.permissions import (
     ALLOW,
     BLOCK,
     DISMISS,
-    LOCAL_ORIGIN_LABEL,
     PermissionQueue,
     origin_label,
     phrase_for,
 )
 from guild.ui.permission_popover import MAX_WIDTH, MIN_WIDTH, PermissionPopover
+from guild.i18n import tr
 
 PermissionType = QWebEnginePermission.PermissionType
 
@@ -87,8 +84,8 @@ def test_origin_label_shows_the_ascii_form_of_lookalike_hosts():
     assert label.endswith(".com")
 
 def test_origin_label_for_local_files():
-    assert origin_label(QUrl("file:///home/user/page.html")) == LOCAL_ORIGIN_LABEL
-    assert origin_label(QUrl()) == LOCAL_ORIGIN_LABEL
+    assert origin_label(QUrl("file:///home/user/page.html")) == tr("permission.local_origin")
+    assert origin_label(QUrl()) == tr("permission.local_origin")
 
 def test_a_valid_request_is_queued_and_announced(queue):
     spy = record(queue.changed)
