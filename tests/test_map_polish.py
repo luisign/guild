@@ -1,18 +1,15 @@
 import pytest
-
 pytest.importorskip("PySide6.QtWebEngineWidgets")
-
 import math
-
 from PySide6.QtCore import QPoint, QPointF, QSize, Qt
 from PySide6.QtGui import QColor, QIcon, QImage, QPainter, QPixmap
 from PySide6.QtTest import QSignalSpy, QTest
-
 from guild.core.page_manager import PageManager
 from guild.ui import icons, theme
-from guild.ui.map_button import BASE_TOOLTIP, MapButton
+from guild.ui.map_button import MapButton
 from guild.ui.main_window import MainWindow
 from guild.ui.map_view import MapView
+from guild.i18n import tr
 from tests.helpers import serve_directory, show_and_settle, wait_until
 
 def build(app, monkeypatch=None, effects=True):
@@ -327,7 +324,7 @@ def test_map_button_draws_the_dot_only_when_unseen(app):
     assert "segundo plano" in button.toolTip()
     button.set_unseen(False)
     assert button.grab().toImage().pixelColor(spot) == plain
-    assert button.toolTip() == BASE_TOOLTIP
+    assert button.toolTip() == tr("map_button.tip")
     button.close()
 
 def test_flat_cards_have_a_clearly_visible_border():
