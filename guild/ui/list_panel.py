@@ -49,7 +49,6 @@ class _RowDelegate(QStyledItemDelegate):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.hovered_row = -1
-        self._remove_pixmap = icons.pixmap("close", theme.PALETTE["text_secondary"], 14)
 
     @staticmethod
     def remove_rect(row_rect: QRect) -> QRect:
@@ -66,7 +65,8 @@ class _RowDelegate(QStyledItemDelegate):
         card = option.rect.adjusted(4, 2, -4, -2)
         if selected or hovered:
             painter.setPen(Qt.PenStyle.NoPen)
-            painter.setBrush(QColor(23, 23, 23, 34 if selected else 18))
+            red, green, blue = theme.OVERLAY_RGB
+            painter.setBrush(QColor(red, green, blue, theme.ROW_SELECTED_ALPHA if selected else theme.ROW_HOVER_ALPHA))
             painter.drawRoundedRect(card, 8, 8)
 
         title = index.data(Qt.ItemDataRole.DisplayRole) or ""
@@ -102,7 +102,8 @@ class _RowDelegate(QStyledItemDelegate):
 
         if selected or hovered:
             target = self.remove_rect(card)
-            painter.drawPixmap(target.center().x() - 7, target.center().y() - 7, self._remove_pixmap)
+            remove = icons.pixmap("close", theme.PALETTE["text_secondary"], 14)
+            painter.drawPixmap(target.center().x() - 7, target.center().y() - 7, remove)
         painter.restore()
 
 class _RowList(QListWidget):
@@ -223,7 +224,7 @@ class ListPanel(GlassFrame):
         self.heading_label = QLabel(self.heading)
         self.heading_label.setObjectName("PanelHeading")
         self.close_button = QToolButton()
-        self.close_button.setIcon(icons.icon("close", 18))
+        icons.bind(self.close_button, "close", 18)
         self.close_button.setToolTip("Fechar (Esc)")
         self.close_button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
 
