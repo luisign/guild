@@ -66,3 +66,24 @@ def test_every_private_profile_is_its_own_session(app):
     finally:
         first.deleteLater()
         second.deleteLater()
+
+@pytest.mark.parametrize(
+    ("code", "header"),
+    [
+        ("pt-BR", "pt-BR,pt;q=0.9,en;q=0.8"),
+        ("en", "en-US,en;q=0.9"),
+        ("es", "es-ES,es;q=0.9,en;q=0.8"),
+    ],
+)
+def test_both_profiles_announce_the_language_to_websites(app, xdg, code, header):
+    from guild import i18n
+    from guild.ui.browser_profile import create_private_profile
+
+    i18n.set_language(code)
+    normal, private = create_normal_profile(), create_private_profile()
+    try:
+        assert normal.httpAcceptLanguage() == header
+        assert private.httpAcceptLanguage() == header
+    finally:
+        normal.deleteLater()
+        private.deleteLater()
