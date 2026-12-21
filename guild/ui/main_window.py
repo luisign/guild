@@ -293,6 +293,7 @@ class MainWindow(QMainWindow):
         self.map_view.node_activated.connect(self._on_map_node_chosen)
         self.map_view.back_requested.connect(self.close_map)
         self.map_view.new_page_requested.connect(self._on_map_new_page)
+        self.map_view.child_page_requested.connect(self._on_map_child_page)
 
         self.find_bar.find_requested.connect(self._find)
         self.find_bar.closed.connect(self._on_find_closed)
@@ -401,6 +402,10 @@ class MainWindow(QMainWindow):
 
     def _on_map_new_page(self, scene_pos) -> None:
         self.new_page((scene_pos.x(), scene_pos.y()))
+
+    def _on_map_child_page(self, parent_id: int) -> None:
+        self.manager.open_page(BLANK_URL, parent_id=parent_id)
+        self.focus_address_bar()
 
     def close_current_page(self) -> None:
         if self.manager.current_id is not None:
