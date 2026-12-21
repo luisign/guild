@@ -11,16 +11,14 @@ from guild.core.storage import Storage
 from guild.ui.browser_profile import create_private_profile
 from guild.ui.clear_data_dialog import (
     CONFIRM,
-    CONFIRM_TITLE,
     DONE,
-    DONE_TITLE,
     FAILED,
-    FAILED_TITLE,
     MAX_WIDTH,
     MIN_WIDTH,
     ClearDataDialog,
 )
 from guild.ui.main_window import MainWindow
+from guild.i18n import tr
 from tests.helpers import make_page, run_js, show_and_settle, wait_until
 from tests.test_permissions import FakePermission
 
@@ -41,7 +39,7 @@ def record(signal):
 def test_the_dialog_starts_hidden_in_the_confirmation_state(dialog):
     assert not dialog.isVisible()
     assert dialog.state == CONFIRM
-    assert dialog.title.text() == CONFIRM_TITLE
+    assert dialog.title.text() == tr("clear.title")
     assert dialog.cancel_button.text() == "Cancelar"
     assert dialog.confirm_button.text() == "Limpar dados"
 
@@ -79,7 +77,7 @@ def test_a_successful_result_offers_only_to_close(dialog):
     dialog.show()
     dialog.show_result([])
     assert dialog.state == DONE
-    assert dialog.title.text() == DONE_TITLE
+    assert dialog.title.text() == tr("clear.done_title")
     assert not dialog.confirm_button.isVisible()
     assert not dialog.note.isVisible()
     assert dialog.cancel_button.text() == "Fechar"
@@ -88,7 +86,7 @@ def test_a_partial_result_lists_what_failed(dialog):
     dialog.show()
     dialog.show_result(["cookies", "cache"])
     assert dialog.state == FAILED
-    assert dialog.title.text() == FAILED_TITLE
+    assert dialog.title.text() == tr("clear.failed_title")
     assert "cookies, cache" in dialog.body.text()
     assert dialog.cancel_button.text() == "Fechar"
 
@@ -97,7 +95,7 @@ def test_showing_the_confirmation_again_resets_everything(dialog):
     dialog.show_result(["cache"])
     dialog.show_confirmation()
     assert dialog.state == CONFIRM
-    assert dialog.title.text() == CONFIRM_TITLE
+    assert dialog.title.text() == tr("clear.title")
     assert dialog.confirm_button.isVisible()
     assert dialog.confirm_button.isEnabled()
     assert dialog.note.isVisible()
@@ -134,7 +132,7 @@ def test_nothing_is_clipped_at_any_width(dialog, width):
     assert dialog.rect().contains(dialog.confirm_button.mapTo(dialog, dialog.confirm_button.rect().bottomRight()))
 
 @pytest.mark.parametrize("width", [MIN_WIDTH, 360, MAX_WIDTH])
-@pytest.mark.parametrize("failed", [None, [], ["cache"], ["histórico", "cookies"]])
+@pytest.mark.parametrize("failed", [None, [], ["cache"], ["history", "cookies"]])
 def test_the_height_fits_the_content_exactly(dialog, width, failed):
     if failed is not None:
         dialog.show_result(failed)
