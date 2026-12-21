@@ -1,7 +1,15 @@
 from __future__ import annotations
 import os
+from PySide6.QtCore import QObject, Signal
+from PySide6.QtGui import QColor, QPalette
 
-PALETTE = {
+MODE_SYSTEM = "system"
+MODE_LIGHT = "light"
+MODE_DARK = "dark"
+MODES = (MODE_SYSTEM, MODE_LIGHT, MODE_DARK)
+THEMES = (MODE_LIGHT, MODE_DARK)
+
+LIGHT = {
     "background": "#FAFAF8",
     "surface": "#FFFFFF",
     "text": "#171717",
@@ -17,12 +25,139 @@ PALETTE = {
     "secure": "#1B6E3C",
     "insecure": "#8A4B00",
     "error": "#B3261E",
+    "danger": "#B3261E",
+    "hover": "#EFEFEC",
+    "pressed": "#E5E5E2",
 }
 
+DARK = {
+    "background": "#171716",
+    "surface": "#242423",
+    "text": "#EDEDE9",
+    "icon": "#E0E0DB",
+    "icon_disabled": "#5F5F5A",
+    "text_secondary": "#A6A6A0",
+    "border": "#3A3A37",
+    "border_strong": "#575752",
+    "map_line": "#7A7A74",
+    "accent": "#EDEDE9",
+    "gradient_top": "#2A2A29",
+    "gradient_bottom": "#1C1C1B",
+    "secure": "#6CCB8F",
+    "insecure": "#E2A04D",
+    "error": "#FF8A80",
+    "danger": "#C62F27",
+    "hover": "#2F2F2D",
+    "pressed": "#3A3A37",
+}
+
+_PALETTES = {MODE_LIGHT: LIGHT, MODE_DARK: DARK}
+
+_LOOKS = {
+    MODE_LIGHT: {
+        "GLASS_RGB": (255, 255, 255),
+        "GLASS_TOP_ALPHA": 235,
+        "GLASS_ALPHA": 184,
+        "GLASS_EDGE": (25, 35, 45, 26),
+        "GLASS_HIGHLIGHT": (255, 255, 255, 230),
+        "SHADOW_RGB": (25, 35, 45),
+        "SHADOW_ALPHA": 20,
+        "NODE_FILL_TOP": (255, 255, 255, 250),
+        "NODE_FILL_BOTTOM": (249, 250, 249, 244),
+        "NODE_HIGHLIGHT": (255, 255, 255, 235),
+        "OVERLAY_RGB": (23, 23, 23),
+        "HOVER_ALPHA": 0.07,
+        "PRESSED_ALPHA": 0.13,
+        "ROW_HOVER_ALPHA": 18,
+        "ROW_SELECTED_ALPHA": 34,
+    },
+    MODE_DARK: {
+        "GLASS_RGB": (44, 44, 42),
+        "GLASS_TOP_ALPHA": 248,
+        "GLASS_ALPHA": 240,
+        "GLASS_EDGE": (255, 255, 255, 22),
+        "GLASS_HIGHLIGHT": (255, 255, 255, 38),
+        "SHADOW_RGB": (0, 0, 0),
+        "SHADOW_ALPHA": 70,
+        "NODE_FILL_TOP": (48, 48, 46, 250),
+        "NODE_FILL_BOTTOM": (38, 38, 36, 244),
+        "NODE_HIGHLIGHT": (255, 255, 255, 26),
+        "OVERLAY_RGB": (255, 255, 255),
+        "HOVER_ALPHA": 0.08,
+        "PRESSED_ALPHA": 0.15,
+        "ROW_HOVER_ALPHA": 20,
+        "ROW_SELECTED_ALPHA": 36,
+    },
+}
+
+PALETTE = dict(LIGHT)
+GLASS_RGB = (255, 255, 255)
 GLASS_TOP_ALPHA = 235
 GLASS_ALPHA = 184
+GLASS_EDGE = (25, 35, 45, 26)
+GLASS_HIGHLIGHT = (255, 255, 255, 230)
 SHADOW_RGB = (25, 35, 45)
 SHADOW_ALPHA = 20
+NODE_FILL_TOP = (255, 255, 255, 250)
+NODE_FILL_BOTTOM = (249, 250, 249, 244)
+NODE_HIGHLIGHT = (255, 255, 255, 235)
+OVERLAY_RGB = (23, 23, 23)
+HOVER_ALPHA = 0.07
+PRESSED_ALPHA = 0.13
+ROW_HOVER_ALPHA = 18
+ROW_SELECTED_ALPHA = 34
+
+_current = MODE_LIGHT
+
+class _Notifier(QObject):
+    changed = Signal()
+
+notifier = _Notifier()
+
+def current() -> str:
+    return _current
+
+def is_dark() -> bool:
+    return _current == MODE_DARK
+
+def apply(name: str) -> bool:
+    global _current
+    if name not in _PALETTES:
+        raise ValueError(f"Tema desconhecido: {name}")
+    if name == _current:
+        return False
+    _current = name
+    PALETTE.clear()
+    PALETTE.update(_PALETTES[name])
+    globals().update(_LOOKS[name])
+    notifier.changed.emit()
+    return True
+
+def application_palette() -> QPalette:
+    p = PALETTE
+    palette = QPalette()
+    roles = {
+        QPalette.ColorRole.Window: p["background"],
+        QPalette.ColorRole.WindowText: p["text"],
+        QPalette.ColorRole.Base: p["surface"],
+        QPalette.ColorRole.AlternateBase: p["background"],
+        QPalette.ColorRole.Text: p["text"],
+        QPalette.ColorRole.Button: p["surface"],
+        QPalette.ColorRole.ButtonText: p["text"],
+        QPalette.ColorRole.ToolTipBase: p["surface"],
+        QPalette.ColorRole.ToolTipText: p["text"],
+        QPalette.ColorRole.Highlight: p["accent"],
+        QPalette.ColorRole.HighlightedText: p["surface"],
+        QPalette.ColorRole.PlaceholderText: p["text_secondary"],
+        QPalette.ColorRole.BrightText: p["text"],
+        QPalette.ColorRole.Link: p["text"],
+        QPalette.ColorRole.LinkVisited: p["text_secondary"],
+    }
+    for role, color in roles.items():
+        palette.setColor(role, QColor(color))
+    for role in (QPalette.ColorRole.WindowText, QPalette.ColorRole.Text, QPalette.ColorRole.ButtonText):
+        palette.setColor(QPalette.ColorGroup.Disabled, role, QColor(p["icon_disabled"]))
+    return palette
 
 def effects_enabled() -> bool:
     return os.environ.get("GUILD_NO_EFFECTS", "").strip().lower() not in {"1", "true", "yes", "sim"}
@@ -54,10 +189,12 @@ def stylesheet(effects: bool | None = None) -> str:
         window_bg = (
             f"qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 {p['gradient_top']}, stop:1 {p['gradient_bottom']})"
         )
-        hover, pressed = "rgba(23, 23, 23, 0.07)", "rgba(23, 23, 23, 0.13)"
+        red, green, blue = OVERLAY_RGB
+        hover = f"rgba({red}, {green}, {blue}, {HOVER_ALPHA})"
+        pressed = f"rgba({red}, {green}, {blue}, {PRESSED_ALPHA})"
     else:
         window_bg = p["background"]
-        hover, pressed = "#EFEFEC", "#E5E5E2"
+        hover, pressed = p["hover"], p["pressed"]
 
     def tint(key: str, alpha: float) -> str:
         if not effects:
@@ -84,8 +221,8 @@ QToolButton#MapButton:checked {{ background: {pressed}; border: 1px solid {p['ac
 
 QToolButton#WindowButton {{ border-radius: 8px; }}
 QToolButton#CloseButton {{ border-radius: 8px; }}
-QToolButton#CloseButton:hover {{ background: {p['error']}; }}
-QToolButton#CloseButton:pressed {{ background: {blend(p['error'], 0.85, '#000000')}; }}
+QToolButton#CloseButton:hover {{ background: {p['danger']}; }}
+QToolButton#CloseButton:pressed {{ background: {blend(p['danger'], 0.85, '#000000')}; }}
 
 QGraphicsView#MapView {{ border: none; background: {window_bg}; }}
 
@@ -151,19 +288,19 @@ QFrame#PermissionPopover QPushButton:pressed, QFrame#ClearDataDialog QPushButton
 QFrame#ClearDataDialog QPushButton:focus, QFrame#SettingsDialog QPushButton:focus {{ border: 1px solid {p['accent']}; }}
 QFrame#SettingsDialog QPushButton:disabled {{ color: {p['icon_disabled']}; border: 1px solid {p['border']}; }}
 QFrame#SettingsDialog QPushButton#SettingsChoice:checked {{ background: {p['accent']}; color: {p['surface']}; border: 1px solid {p['accent']}; }}
-QFrame#SettingsDialog QPushButton#SettingsChoice:checked:hover {{ background: {blend(p['accent'], 0.85, '#FFFFFF')}; }}
+QFrame#SettingsDialog QPushButton#SettingsChoice:checked:hover {{ background: {blend(p['accent'], 0.85, p['surface'])}; }}
 QFrame#SettingsDialog QPushButton#SettingsChoice:checked:pressed {{ background: {blend(p['accent'], 0.7, '#000000')}; }}
 QFrame#PermissionPopover QPushButton#PermissionAllow, QFrame#ClearDataDialog QPushButton#ClearDataConfirm {{
     background: {p['accent']}; color: {p['surface']}; border: 1px solid {p['accent']};
 }}
 QFrame#PermissionPopover QPushButton#PermissionAllow:hover, QFrame#ClearDataDialog QPushButton#ClearDataConfirm:hover {{
-    background: {blend(p['accent'], 0.85, '#FFFFFF')};
+    background: {blend(p['accent'], 0.85, p['surface'])};
 }}
 QFrame#PermissionPopover QPushButton#PermissionAllow:pressed, QFrame#ClearDataDialog QPushButton#ClearDataConfirm:pressed {{
     background: {blend(p['accent'], 0.7, '#000000')};
 }}
 QFrame#ClearDataDialog QPushButton#ClearDataConfirm:disabled {{
-    background: {blend(p['accent'], 0.5, '#FFFFFF')}; border: 1px solid {blend(p['accent'], 0.5, '#FFFFFF')};
+    background: {blend(p['accent'], 0.5, p['surface'])}; border: 1px solid {blend(p['accent'], 0.5, p['surface'])};
 }}
 
 QFrame#DownloadToast QLabel#DownloadName {{ font-size: 13px; font-weight: 600; }}
