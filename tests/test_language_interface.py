@@ -9,7 +9,6 @@ from PySide6.QtTest import QTest
 from PySide6.QtWebEngineCore import QWebEngineDownloadRequest
 from PySide6.QtWidgets import QLabel, QPushButton
 from shiboken6 import delete as delete_qobject
-
 from guild import i18n
 from guild.core.downloads import DownloadItem, DownloadState, describe_failure
 from guild.core.permissions import origin_label, phrase_for
@@ -77,9 +76,9 @@ PANELS = {
     ES: ("Historial", "Buscar en el historial", "Aún no has visitado ninguna página.", "Favoritos", "Buscar en favoritos"),
 }
 SETTINGS_HEADINGS = {
-    PT_BR: ["Aparência", "Idioma", "Ao iniciar", "Pesquisa", "Downloads", "Privacidade"],
-    EN: ["Appearance", "Language", "On startup", "Search", "Downloads", "Privacy"],
-    ES: ["Apariencia", "Idioma", "Al iniciar", "Búsqueda", "Descargas", "Privacidad"],
+    PT_BR: ["Aparência", "Idioma", "Escala da interface", "Ao iniciar", "Pesquisa", "Downloads", "Privacidade"],
+    EN: ["Appearance", "Language", "Interface scale", "On startup", "Search", "Downloads", "Privacy"],
+    ES: ["Apariencia", "Idioma", "Escala de la interfaz", "Al iniciar", "Búsqueda", "Descargas", "Privacidad"],
 }
 THEMES = {
     PT_BR: ["Sistema", "Claro", "Escuro"],
@@ -300,6 +299,9 @@ def test_the_settings_dialog_follows_the_language(settings_dialog, code):
     assert [button.text() for button in dialog.theme_row.buttons.values()] == THEMES[code]
     assert [button.text() for button in dialog.startup_row.buttons.values()] == STARTUPS[code]
     assert dialog.language_note.text() == NOTES[code]
+    assert dialog.scale_note.text() == NOTES[code]
+    assert dialog.scale_row.toolTip() == CATALOGS[code]["settings.scale.tip"]
+    assert [button.text() for button in dialog.scale_row.buttons.values()] == ["90%", "100%", "125%", "150%"]
     assert dialog.startup_note.text() == NOTES[code]
     assert dialog.close_button.text() == CATALOGS[code]["settings.close"]
     assert dialog.clear_button.text() == CATALOGS[code]["settings.privacy.clear"]
