@@ -301,7 +301,7 @@ def test_the_settings_dialog_follows_the_language(settings_dialog, code):
     assert dialog.language_note.text() == NOTES[code]
     assert dialog.scale_note.text() == NOTES[code]
     assert dialog.scale_row.toolTip() == CATALOGS[code]["settings.scale.tip"]
-    assert [button.text() for button in dialog.scale_row.buttons.values()] == ["90%", "100%", "125%", "150%"]
+    assert [button.text() for button in dialog.scale_row.buttons.values()] == ["100%", "125%", "150%"]
     assert dialog.startup_note.text() == NOTES[code]
     assert dialog.close_button.text() == CATALOGS[code]["settings.close"]
     assert dialog.clear_button.text() == CATALOGS[code]["settings.privacy.clear"]
