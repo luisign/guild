@@ -19,6 +19,7 @@ LIGHT = {
     "border": "#E5E5E2",
     "border_strong": "#BDBDB8",
     "map_line": "#8A8A85",
+    "map_grid": "#C6C6C2",
     "accent": "#222222",
     "gradient_top": "#FFFFFF",
     "gradient_bottom": "#F2F4F3",
@@ -40,6 +41,7 @@ DARK = {
     "border": "#3A3A37",
     "border_strong": "#575752",
     "map_line": "#7A7A74",
+    "map_grid": "#45453F",
     "accent": "#EDEDE9",
     "gradient_top": "#2A2A29",
     "gradient_bottom": "#1C1C1B",
@@ -224,7 +226,7 @@ QToolButton#CloseButton {{ border-radius: 8px; }}
 QToolButton#CloseButton:hover {{ background: {p['danger']}; }}
 QToolButton#CloseButton:pressed {{ background: {blend(p['danger'], 0.85, '#000000')}; }}
 
-QGraphicsView#MapView {{ border: none; background: {window_bg}; }}
+QGraphicsView#MapView {{ border: none; background: {p['background']}; }}
 
 QLabel#PrivateBadge {{
     background: {pressed}; color: {p['text']}; border-radius: 11px; padding: 4px 8px;
