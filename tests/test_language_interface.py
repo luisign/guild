@@ -5,7 +5,7 @@ pytest.importorskip("PySide6.QtWebEngineWidgets")
 
 from PySide6.QtCore import QUrl
 from PySide6.QtTest import QTest
-from PySide6.QtWebEngineCore import QWebEngineDownloadRequest
+from PySide6.QtWebEngineCore import QWebEngineContextMenuRequest, QWebEngineDownloadRequest
 from PySide6.QtWidgets import QLabel, QPushButton
 from shiboken6 import delete as delete_qobject
 from guild import i18n
@@ -24,6 +24,8 @@ from guild.ui.settings_dialog import SettingsDialog, language_labels, startup_la
 from guild.utils.security import ERROR, INSECURE, SECURE
 from tests.helpers import show_and_settle
 from tests.test_downloads import FakeRequest
+
+MediaType = QWebEngineContextMenuRequest.MediaType
 
 MENU = {
     PT_BR: [
@@ -270,6 +272,12 @@ def test_the_page_context_menu_follows_the_language(build, code, monkeypatch):
         def linkUrl(self):
             return QUrl("https://exemplo.org/")
 
+        def mediaType(self):
+            return MediaType.MediaTypeNone
+
+        def mediaUrl(self):
+            return QUrl()
+
         def isContentEditable(self):
             return False
 
@@ -279,6 +287,31 @@ def test_the_page_context_menu_follows_the_language(build, code, monkeypatch):
     monkeypatch.setattr(type(window.view), "lastContextMenuRequest", lambda self: Request())
     menu = window.view.build_context_menu()
     keys = ["open_link_page", "open_link_window", "copy_link", "copy", "back", "forward", "reload"]
+    assert [action.text() for action in menu.actions() if not action.isSeparator()] == [CATALOGS[code][f"web.{key}"] for key in keys]
+
+@EVERY_LANGUAGE
+def test_the_image_context_menu_follows_the_language(build, code, monkeypatch):
+    window = build(code)
+
+    class Request:
+        def linkUrl(self):
+            return QUrl()
+
+        def mediaType(self):
+            return MediaType.MediaTypeImage
+
+        def mediaUrl(self):
+            return QUrl("https://exemplo.org/foto.png")
+
+        def isContentEditable(self):
+            return False
+
+        def selectedText(self):
+            return ""
+
+    monkeypatch.setattr(type(window.view), "lastContextMenuRequest", lambda self: Request())
+    menu = window.view.build_context_menu()
+    keys = ["save_image", "copy_image", "copy_image_address", "open_image_page", "back", "forward", "reload"]
     assert [action.text() for action in menu.actions() if not action.isSeparator()] == [CATALOGS[code][f"web.{key}"] for key in keys]
 
 @pytest.fixture
