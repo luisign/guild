@@ -17,6 +17,7 @@ from PySide6.QtWidgets import (
     QStackedWidget,
     QToolButton,
     QVBoxLayout,
+    QWidgetAction,
 )
 
 from guild.core.history_recorder import HistoryRecorder
@@ -41,6 +42,8 @@ from guild.ui.map_view import MapView
 from guild.ui.permission_popover import PermissionPopover
 from guild.ui.settings_dialog import SettingsDialog
 from guild.ui.window_chrome import DragArea, RoundedBody, TopBar, WindowChrome
+from guild.ui.zoom_row import ZoomRow
+from guild.utils import zoom
 from guild.utils.constants import APP_NAME, BLANK_URL
 from guild.utils.security import ERROR, INSECURE, NEUTRAL, SECURE, security_state
 from guild.utils.url_utils import is_saveable_url, resolve_input
@@ -106,6 +109,9 @@ class MainWindow(QMainWindow):
         self._profile = profile
         self._storage = NullStorage() if private or storage is None else storage
         self._bookmarked = False
+        self._site_fullscreen_node: int | None = None
+        self._fullscreen_before_site = False
+        self._maximized_before_fullscreen = False
 
         self.setWindowFlag(Qt.WindowType.FramelessWindowHint, True)
         self.setWindowTitle(self._base_title())
@@ -175,6 +181,13 @@ class MainWindow(QMainWindow):
 
         self.star_button = self._make_button("star", tr("star.add"), size=18)
 
+        self.zoom_button = QToolButton()
+        self.zoom_button.setObjectName("ZoomBadge")
+        self.zoom_button.setToolTip(tr("zoom.reset"))
+        self.zoom_button.setAccessibleName(tr("zoom.reset"))
+        self.zoom_button.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.zoom_button.hide()
+
         self.address_field = QFrame()
         self.address_field.setObjectName("AddressField")
         self.address_field.setProperty("focused", False)
@@ -183,8 +196,10 @@ class MainWindow(QMainWindow):
         field_layout.setSpacing(4)
         field_layout.addWidget(self.security_label)
         field_layout.addWidget(self.address, 1)
+        field_layout.addWidget(self.zoom_button)
         field_layout.addWidget(self.star_button)
 
+        self.zoom_row = ZoomRow()
         self.menu_button = self._make_button("more", tr("toolbar.menu"))
         self.menu_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
         self.menu_button.setMenu(self._build_menu())
@@ -214,6 +229,7 @@ class MainWindow(QMainWindow):
         bar.addWidget(self.chrome.controls)
 
         layout = QVBoxLayout()
+        self._body_layout = layout
         layout.setContentsMargins(0, 2, 0, 0)
         layout.setSpacing(0)
         bar_row = QHBoxLayout()
@@ -255,6 +271,9 @@ class MainWindow(QMainWindow):
             None,
             ("menu.find", "Ctrl+F", self.open_find_bar, False),
             None,
+            "zoom",
+            ("menu.fullscreen", "F11", self._deferred(self.toggle_fullscreen), False),
+            None,
             ("menu.new_window", "Ctrl+N", self.open_new_window, False),
             ("menu.new_private_window", "Ctrl+Shift+N", self.open_private_window, False),
             None,
@@ -265,12 +284,19 @@ class MainWindow(QMainWindow):
             if entry is None:
                 menu.addSeparator()
                 continue
+            if entry == "zoom":
+                row = QWidgetAction(menu)
+                row.setText(tr("menu.zoom"))
+                row.setDefaultWidget(self.zoom_row)
+                menu.addAction(row)
+                continue
             key, shortcut, slot, disabled_in_private = entry
             action = menu.addAction(f"{tr(key)}\t{shortcut}")
             if slot is None or (self._private and disabled_in_private):
                 action.setEnabled(False)
             else:
                 action.triggered.connect(slot)
+        menu.aboutToShow.connect(self._sync_zoom_row)
         return menu
 
     def _deferred(self, slot):
@@ -302,6 +328,10 @@ class MainWindow(QMainWindow):
         self.find_bar.closed.connect(self._on_find_closed)
 
         self.star_button.clicked.connect(self.toggle_bookmark)
+        self.zoom_button.clicked.connect(self.reset_zoom)
+        self.zoom_row.zoom_out_requested.connect(self.zoom_out)
+        self.zoom_row.zoom_in_requested.connect(self.zoom_in)
+        self.zoom_row.reset_requested.connect(self.reset_zoom)
         self.panel_scrim.pressed.connect(self._on_scrim_pressed)
         self.clear_dialog.confirmed.connect(self._confirm_clear_data)
         self.clear_dialog.dismissed.connect(self.close_clear_dialog)
@@ -325,6 +355,8 @@ class MainWindow(QMainWindow):
         manager.find_finished.connect(lambda i, result: self._if_active(i, self._on_find_finished, result))
         manager.window_requested.connect(self.new_window_requested)
         manager.search_requested.connect(self._on_start_search)
+        manager.zoom_changed.connect(lambda *_args: self._update_zoom())
+        manager.fullscreen_requested.connect(self._on_fullscreen_requested)
         manager.permissions.changed.connect(lambda i: self._if_active(i, self._sync_permission_popover))
         self.downloads = DownloadController(self._profile, manager, self._download_folder, self)
         self.downloads.item_added.connect(self.download_toast.add_item)
@@ -346,6 +378,10 @@ class MainWindow(QMainWindow):
             "Alt+Left": lambda: self._page_command("back"),
             "Alt+Right": lambda: self._page_command("forward"),
             "F11": self.toggle_fullscreen,
+            "Ctrl+=": self.zoom_in,
+            "Ctrl++": self.zoom_in,
+            "Ctrl+-": self.zoom_out,
+            "Ctrl+0": self.reset_zoom,
             "Ctrl+Q": QApplication.quit,
             "Ctrl+M": self.toggle_map,
             "Ctrl+T": self.new_page,
@@ -365,6 +401,15 @@ class MainWindow(QMainWindow):
             shortcut = QShortcut(QKeySequence(sequence), self, activated=slot)
             shortcut.setAutoRepeat(False)
             self.shortcuts[sequence] = shortcut
+        for sequence in ("Ctrl+=", "Ctrl++", "Ctrl+-"):
+            self.shortcuts[sequence].setAutoRepeat(True)
+        self.fullscreen_escape = QShortcut(
+            QKeySequence("Esc"),
+            self.manager.stack,
+            activated=self.step_out_of_fullscreen,
+            context=Qt.ShortcutContext.WidgetWithChildrenShortcut,
+        )
+        self.fullscreen_escape.setEnabled(False)
 
     def _resolve(self, text: str) -> str | None:
         return resolve_input(text, self._search_template or self.settings.search_template())
@@ -412,8 +457,17 @@ class MainWindow(QMainWindow):
         super().changeEvent(event)
         if event.type() == QEvent.Type.WindowStateChange and hasattr(self, "chrome"):
             self.chrome.sync()
+            if hasattr(self, "fullscreen_escape"):
+                self._sync_fullscreen_ui()
         if event.type() == QEvent.Type.ActivationChange and hasattr(self, "star_button") and self.isActiveWindow():
             self._update_star()
+
+    def keyPressEvent(self, event) -> None:
+        if event.key() == Qt.Key.Key_Escape and self.isFullScreen():
+            self.step_out_of_fullscreen()
+            event.accept()
+            return
+        super().keyPressEvent(event)
 
     def new_page(self, position: tuple[float, float] | None = None) -> None:
         self.manager.open_page(BLANK_URL, position=position)
@@ -443,6 +497,7 @@ class MainWindow(QMainWindow):
     def open_map(self) -> None:
         if self.in_map_mode:
             return
+        self._end_site_fullscreen()
         self.find_bar.close_bar()
         self.close_panels()
         self.content.setCurrentWidget(self.map_view)
@@ -470,16 +525,106 @@ class MainWindow(QMainWindow):
             getattr(self.view, name)()
 
     def focus_address_bar(self) -> None:
+        self.exit_fullscreen()
         self.close_panels()
         self.close_map(focus_page=False)
         self.address.setFocus(Qt.FocusReason.ShortcutFocusReason)
         self.address.selectAll()
 
+    def _zoom_command(self, name: str, *args) -> None:
+        if not self.in_map_mode and self.page is not None:
+            getattr(self.page, name)(*args)
+
+    def zoom_in(self) -> None:
+        self._zoom_command("step_zoom", 1)
+
+    def zoom_out(self) -> None:
+        self._zoom_command("step_zoom", -1)
+
+    def reset_zoom(self) -> None:
+        self._zoom_command("reset_zoom")
+
+    def _update_zoom(self) -> None:
+        page = self.manager.current_page
+        percent = zoom.DEFAULT_PERCENT if page is None else page.zoom_percent
+        steps = zoom.allowed_steps(scaling.page_zoom())
+        self.zoom_button.setText(f"{percent}%")
+        self.zoom_button.setVisible(percent != zoom.DEFAULT_PERCENT)
+        self.zoom_row.set_percent(percent)
+        self.zoom_row.set_steps_enabled(percent > steps[0], percent < steps[-1])
+
+    def _sync_zoom_row(self) -> None:
+        self.zoom_row.setEnabled(not self.in_map_mode)
+
     def toggle_fullscreen(self) -> None:
         if self.isFullScreen():
-            self.showNormal()
+            self.exit_fullscreen()
         else:
+            self._set_window_fullscreen(True)
+
+    def _set_window_fullscreen(self, on: bool) -> None:
+        if on == self.isFullScreen():
+            return
+        if on:
+            self._maximized_before_fullscreen = self.isMaximized()
             self.showFullScreen()
+            if not self.in_map_mode:
+                self.view.setFocus()
+        elif self._maximized_before_fullscreen:
+            self.showMaximized()
+        else:
+            self.showNormal()
+
+    def _sync_fullscreen_ui(self) -> None:
+        full = self.isFullScreen()
+        self.top_bar.setVisible(not full)
+        self._body_layout.setContentsMargins(0, 0 if full else 2, 0, 0)
+        self.fullscreen_escape.setEnabled(full)
+
+    def _ask_page_to_leave_fullscreen(self, node_id: int) -> None:
+        if node_id in self.manager.graph:
+            self.manager.page_of(node_id).triggerAction(QWebEnginePage.WebAction.ExitFullScreen)
+
+    def _release_site_fullscreen(self) -> None:
+        self._site_fullscreen_node = None
+        if not self._fullscreen_before_site:
+            self._set_window_fullscreen(False)
+
+    def _end_site_fullscreen(self) -> None:
+        node_id = self._site_fullscreen_node
+        if node_id is None:
+            return
+        self._release_site_fullscreen()
+        self._ask_page_to_leave_fullscreen(node_id)
+
+    def exit_fullscreen(self) -> None:
+        node_id = self._site_fullscreen_node
+        if node_id is not None:
+            self._site_fullscreen_node = None
+            self._ask_page_to_leave_fullscreen(node_id)
+        self._set_window_fullscreen(False)
+
+    def step_out_of_fullscreen(self) -> None:
+        if self._site_fullscreen_node is not None:
+            self._end_site_fullscreen()
+        else:
+            self._set_window_fullscreen(False)
+
+    def _on_fullscreen_requested(self, node_id: int, request) -> None:
+        if not request.toggleOn():
+            request.accept()
+            if node_id == self._site_fullscreen_node:
+                self._release_site_fullscreen()
+            return
+        if node_id != self.manager.current_id or self.in_map_mode:
+            request.reject()
+            return
+        request.accept()
+        if self._site_fullscreen_node is None:
+            self._fullscreen_before_site = self.isFullScreen()
+        self._site_fullscreen_node = node_id
+        self._set_window_fullscreen(True)
+
 
     def open_find_bar(self) -> None:
         if self.in_map_mode:
@@ -517,8 +662,7 @@ class MainWindow(QMainWindow):
 
     def _place_permission_popover(self) -> None:
         popover = self.permission_popover
-        field = self.address_field
-        left = field.mapTo(self._body, QPoint(0, 0)).x()
+        left = self.address_field.mapTo(self._body, QPoint(0, 0)).x() if self.top_bar.isVisible() else 12
         popover.fit_to(self._body.width() - left - 8)
         popover.move(max(0, left - popover._pad), self.content.geometry().top() - popover._pad + 4)
 
@@ -772,6 +916,8 @@ class MainWindow(QMainWindow):
                 self.star_button.setToolTip(tr("star.add"))
 
     def _on_active_changed(self, node_id: int, previous_id) -> None:
+        if self._site_fullscreen_node not in (None, node_id):
+            self._end_site_fullscreen()
         self.close_panels()
         if self.find_bar.isVisible():
             if previous_id is not None and previous_id in self.manager.graph:
@@ -789,6 +935,7 @@ class MainWindow(QMainWindow):
         self._update_nav_buttons()
         self._update_security()
         self._update_star()
+        self._update_zoom()
         self._sync_permission_popover()
         if not self.in_map_mode:
             self.view.setFocus()
