@@ -1,6 +1,5 @@
 import re
 from datetime import datetime, timedelta
-
 import pytest
 
 pytest.importorskip("PySide6.QtWebEngineWidgets")
@@ -8,7 +7,6 @@ pytest.importorskip("PySide6.QtWebEngineWidgets")
 from PySide6.QtCore import QLocale
 from PySide6.QtTest import QSignalSpy
 from PySide6.QtWidgets import QApplication
-
 from guild import i18n
 from guild.core.downloads import format_size
 from guild.core.settings import KEY_LANGUAGE, Settings
@@ -18,8 +16,9 @@ from guild.utils.time_format import format_visit_time
 
 PLACEHOLDER = re.compile(r"\{(\w+)\}")
 IDENTICAL_TO_PORTUGUESE = {
-    EN: {"toolbar.menu", "settings.downloads.heading", "clear.item.cookies", "clear.item.cache", "time.other"},
+    EN: {"menu.zoom", "toolbar.menu", "settings.downloads.heading", "clear.item.cookies", "clear.item.cache", "time.other"},
     ES: {
+        "menu.zoom",
         "window.minimize",
         "window.maximize",
         "window.restore",
