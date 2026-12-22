@@ -7,10 +7,12 @@ from PySide6.QtWebEngineCore import (
     QWebEngineNewWindowRequest,
     QWebEnginePage,
     QWebEngineProfile,
+    QWebEngineSettings,
 )
 
 from guild.ui import scaling, start_page, theme
 from guild.ui.error_pages import render_certificate_error, render_network_error
+from guild.utils import zoom
 from guild.utils.constants import BLANK_URL
 
 _HANDLED_DOMAINS = {
@@ -30,12 +32,15 @@ class BrowserPage(QWebEnginePage):
     new_window_blocked = Signal(QUrl)
     child_requested = Signal(object, bool)
     search_requested = Signal(str)
+    zoom_changed = Signal(int)
 
     def __init__(self, profile: QWebEngineProfile | None = None, parent=None):
         if profile is None:
             super().__init__(parent)
         else:
             super().__init__(profile, parent)
+        self.settings().setAttribute(QWebEngineSettings.WebAttribute.FullScreenSupportEnabled, True)
+        self._zoom_percent = zoom.DEFAULT_PERCENT
         self.setZoomFactor(scaling.page_zoom())
         self.error_kind: str | None = ERROR_NONE
         self.displayed_error: str | None = ERROR_NONE
@@ -50,6 +55,23 @@ class BrowserPage(QWebEnginePage):
         theme.notifier.changed.connect(self._refresh_start_page)
         self.loadFinished.connect(self._refresh_start_page)
         self._sync_background()
+
+    @property
+    def zoom_percent(self) -> int:
+        return self._zoom_percent
+
+    def set_zoom_percent(self, percent: int) -> None:
+        if percent == self._zoom_percent:
+            return
+        self._zoom_percent = percent
+        self.setZoomFactor(zoom.factor_for(percent, scaling.page_zoom()))
+        self.zoom_changed.emit(percent)
+
+    def step_zoom(self, direction: int) -> None:
+        self.set_zoom_percent(zoom.next_percent(self._zoom_percent, direction, scaling.page_zoom()))
+
+    def reset_zoom(self) -> None:
+        self.set_zoom_percent(zoom.DEFAULT_PERCENT)
 
     def _sync_background(self, *_args) -> None:
         url = self.url()
