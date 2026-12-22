@@ -9,7 +9,7 @@ from PySide6.QtWebEngineCore import (
     QWebEngineProfile,
 )
 
-from guild.ui import scaling, theme
+from guild.ui import scaling, start_page, theme
 from guild.ui.error_pages import render_certificate_error, render_network_error
 from guild.utils.constants import BLANK_URL
 
@@ -29,6 +29,7 @@ class BrowserPage(QWebEnginePage):
     error_changed = Signal()
     new_window_blocked = Signal(QUrl)
     child_requested = Signal(object, bool)
+    search_requested = Signal(str)
 
     def __init__(self, profile: QWebEngineProfile | None = None, parent=None):
         if profile is None:
@@ -46,6 +47,8 @@ class BrowserPage(QWebEnginePage):
         self.newWindowRequested.connect(self._on_new_window_requested)
         self.urlChanged.connect(self._sync_background)
         theme.notifier.changed.connect(self._sync_background)
+        theme.notifier.changed.connect(self._refresh_start_page)
+        self.loadFinished.connect(self._refresh_start_page)
         self._sync_background()
 
     def _sync_background(self, *_args) -> None:
@@ -55,6 +58,26 @@ class BrowserPage(QWebEnginePage):
             self.setBackgroundColor(QColor(theme.PALETTE["background"]))
         else:
             self.setBackgroundColor(QColor(Qt.GlobalColor.white))
+
+    def show_start_page(self) -> None:
+        self.setHtml(start_page.html_for(theme.is_dark()), QUrl(BLANK_URL))
+
+    def _refresh_start_page(self, *_args) -> None:
+        if self.url().toString() == BLANK_URL:
+            self.runJavaScript(start_page.refresh_script(theme.is_dark()))
+
+    def acceptNavigationRequest(self, url: QUrl, nav_type, is_main_frame: bool) -> bool:
+        if not start_page.is_search_url(url):
+            return super().acceptNavigationRequest(url, nav_type, is_main_frame)
+        from_start_page = (
+            is_main_frame
+            and nav_type == QWebEnginePage.NavigationType.NavigationTypeFormSubmitted
+            and self.url().toString() == BLANK_URL
+        )
+        if from_start_page:
+            text = start_page.search_text(url)
+            QTimer.singleShot(0, self, lambda: self.search_requested.emit(text))
+        return False
 
     def _on_certificate_error(self, error) -> None:
         error.rejectCertificate()
