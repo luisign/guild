@@ -19,9 +19,13 @@ THEME_DARK = "dark"
 THEME_MODES = (THEME_SYSTEM, THEME_LIGHT, THEME_DARK)
 DEFAULT_THEME = THEME_SYSTEM
 
+SCALES = (90, 100, 125, 150)
+DEFAULT_SCALE = 100
+
 KEY_STARTUP = "startup/mode"
 KEY_THEME = "appearance/theme"
 KEY_LANGUAGE = "appearance/language"
+KEY_SCALE = "appearance/scale"
 KEY_ENGINE = "search/engine"
 KEY_FOLDER = "downloads/folder"
 
@@ -107,6 +111,22 @@ class Settings(QObject):
             return
         self._write(KEY_LANGUAGE, code)
         self.changed.emit(KEY_LANGUAGE)
+
+    @property
+    def ui_scale(self) -> int:
+        try:
+            value = int(self._read(KEY_SCALE))
+        except (TypeError, ValueError):
+            return DEFAULT_SCALE
+        return value if value in SCALES else DEFAULT_SCALE
+
+    def set_ui_scale(self, percent: int) -> None:
+        if isinstance(percent, bool) or not isinstance(percent, int) or percent not in SCALES:
+            raise ValueError(f"Escala da interface desconhecida: {percent}")
+        if percent == self.ui_scale:
+            return
+        self._write(KEY_SCALE, str(percent))
+        self.changed.emit(KEY_SCALE)
 
     @property
     def search_engine(self) -> str:
