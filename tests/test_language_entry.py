@@ -2,7 +2,6 @@ import os
 import subprocess
 import sys
 from pathlib import Path
-
 import pytest
 
 pytest.importorskip("PySide6.QtWebEngineWidgets")
@@ -77,7 +76,7 @@ def test_the_saved_english_is_applied_when_the_browser_starts(tmp_path):
     assert values["LANGUAGE"] == "en"
     assert values["PLACEHOLDER"] == "Search or enter an address"
     assert values["BACK"] == "Back (Alt+←)"
-    assert values["MENU"] == "History | Bookmarks | Find in page | New window | New private window | Clear browsing data | Settings"
+    assert values["MENU"] == "History | Bookmarks | Find in page | Zoom | Full screen | New window | New private window | Clear browsing data | Settings"
     assert values["LOCALE"] == "en_US"
     assert values["ACCEPT"] == "en-US,en;q=0.9"
     assert values["CANCEL"] == "Cancel"
