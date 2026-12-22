@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="__LANG__" data-guild-start="dark">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; form-action __SEARCH_URL__">
+<title></title>
+<style>
+html{height:100%;background:linear-gradient(to bottom,#000000,#2A2A2A) no-repeat}
+body{margin:0;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:clamp(20px,5vmin,40px);
+     font-family:system-ui,-apple-system,"Segoe UI",sans-serif;overflow:hidden}
+img{display:block;width:clamp(104px,26vmin,200px);height:auto;user-select:none;-webkit-user-drag:none}
+form{margin:0;width:min(560px,calc(100vw - 48px))}
+input{display:block;box-sizing:border-box;width:100%;height:48px;padding:0 18px;
+      font:inherit;font-size:15px;color:#EDEDE9;background:#242423;border:1px solid #3A3A37;border-radius:12px;
+      box-shadow:0 2px 12px rgba(0,0,0,.45);outline:none}
+input::placeholder{color:#A6A6A0;opacity:1}
+input:focus{border-color:#EDEDE9}
+</style>
+</head>
+<body>
+<img src="__LOGO__" alt="" draggable="false">
+<form action="__SEARCH_URL__" method="get" autocomplete="off">
+<input type="text" name="q" placeholder="__PLACEHOLDER__" aria-label="__PLACEHOLDER__" spellcheck="false" enterkeyhint="search">
+</form>
+</body>
+</html>
