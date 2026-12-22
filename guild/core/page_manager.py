@@ -40,6 +40,8 @@ class PageManager(QObject):
     popup_blocked = Signal(QUrl)
     window_requested = Signal(object)
     search_requested = Signal(int, str)
+    zoom_changed = Signal(int, int)
+    fullscreen_requested = Signal(int, object)
 
     def __init__(self, profile: QWebEngineProfile | None = None, parent: QObject | None = None):
         super().__init__(parent)
@@ -211,6 +213,8 @@ class PageManager(QObject):
         page.permissionRequested.connect(partial(self._on_permission_requested, node_id))
         page.child_requested.connect(partial(self._on_child_requested, node_id))
         page.search_requested.connect(partial(self._on_search_requested, node_id))
+        page.zoom_changed.connect(partial(self._on_zoom_changed, node_id))
+        page.fullScreenRequested.connect(partial(self._on_fullscreen_requested, node_id))
         page.windowCloseRequested.connect(
             lambda i=node_id: QTimer.singleShot(0, self, partial(self.close_page, i))
         )
@@ -219,6 +223,16 @@ class PageManager(QObject):
     def _on_search_requested(self, node_id: int, text: str) -> None:
         if node_id in self._entries:
             self.search_requested.emit(node_id, text)
+
+    def _on_zoom_changed(self, node_id: int, percent: int) -> None:
+        if node_id in self._entries:
+            self.zoom_changed.emit(node_id, percent)
+
+    def _on_fullscreen_requested(self, node_id: int, request) -> None:
+        if node_id in self._entries:
+            self.fullscreen_requested.emit(node_id, request)
+        else:
+            request.reject()
 
     def _on_child_requested(self, parent_id: int, request, background: bool) -> None:
         if parent_id not in self._entries:
