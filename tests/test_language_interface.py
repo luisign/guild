@@ -1,5 +1,4 @@
 from html import escape
-
 import pytest
 
 pytest.importorskip("PySide6.QtWebEngineWidgets")
@@ -31,6 +30,8 @@ MENU = {
         "Histórico\tCtrl+H",
         "Favoritos\tCtrl+Shift+O",
         "Localizar na página\tCtrl+F",
+        "Zoom",
+        "Tela cheia\tF11",
         "Nova janela\tCtrl+N",
         "Nova janela privada\tCtrl+Shift+N",
         "Limpar dados de navegação\tCtrl+Shift+Delete",
@@ -40,6 +41,8 @@ MENU = {
         "History\tCtrl+H",
         "Bookmarks\tCtrl+Shift+O",
         "Find in page\tCtrl+F",
+        "Zoom",
+        "Full screen\tF11",
         "New window\tCtrl+N",
         "New private window\tCtrl+Shift+N",
         "Clear browsing data\tCtrl+Shift+Delete",
@@ -49,6 +52,8 @@ MENU = {
         "Historial\tCtrl+H",
         "Favoritos\tCtrl+Shift+O",
         "Buscar en la página\tCtrl+F",
+        "Zoom",
+        "Pantalla completa\tF11",
         "Nueva ventana\tCtrl+N",
         "Nueva ventana privada\tCtrl+Shift+N",
         "Borrar datos de navegación\tCtrl+Shift+Delete",
