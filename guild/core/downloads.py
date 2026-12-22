@@ -46,6 +46,23 @@ FAILURE_KEYS = {
 }
 DEFAULT_FAILURE_KEY = "download.fail.default"
 
+IMAGE_EXTENSIONS = {
+    "image/png": (".png",),
+    "image/apng": (".png", ".apng"),
+    "image/jpeg": (".jpg", ".jpeg", ".jpe", ".jfif"),
+    "image/pjpeg": (".jpg", ".jpeg", ".jpe", ".jfif"),
+    "image/gif": (".gif",),
+    "image/webp": (".webp",),
+    "image/avif": (".avif",),
+    "image/svg+xml": (".svg", ".svgz"),
+    "image/bmp": (".bmp",),
+    "image/x-icon": (".ico",),
+    "image/vnd.microsoft.icon": (".ico",),
+    "image/tiff": (".tif", ".tiff"),
+    "image/heic": (".heic",),
+    "image/heif": (".heif", ".heic"),
+}
+
 class DownloadState(enum.Enum):
     ACTIVE = "active"
     DONE = "done"
@@ -93,6 +110,14 @@ def unique_name(name: str, taken: Callable[[str], bool]) -> str:
         number += 1
         candidate = f"{stem} ({number}){suffix}"
     return candidate
+
+def with_image_extension(name: str, mime_type: str) -> str:
+    extensions = IMAGE_EXTENSIONS.get((mime_type or "").split(";")[0].strip().lower())
+    if not extensions:
+        return name
+    if split_name(name)[1].lower() in extensions:
+        return name
+    return name + extensions[0]
 
 def format_size(value: int) -> str:
     if value < 1000:
@@ -254,7 +279,7 @@ class DownloadController(QObject):
         node_id = None if page is None else self._manager.node_of(page)
         if node_id is None:
             return
-        name = clean_file_name(self._offered_name(request))
+        name = with_image_extension(clean_file_name(self._offered_name(request)), request.mimeType())
         folder = Path(self._folder())
         try:
             folder.mkdir(parents=True, exist_ok=True)
