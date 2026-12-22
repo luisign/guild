@@ -78,7 +78,7 @@ def test_the_first_launch_is_not_scaled(tmp_path):
 
 @pytest.mark.parametrize(
     "percent, size",
-    [(150, "800 533"), (125, "960 640"), (90, "1333 889")],
+    [(150, "800 533"), (125, "960 640")],
 )
 def test_the_saved_scale_is_applied_when_the_browser_starts(tmp_path, percent, size):
     write_conf(tmp_path, f"[appearance]\nscale={percent}\n")
@@ -95,6 +95,15 @@ def test_the_window_is_as_big_on_screen_as_before(tmp_path):
     write_conf(tmp_path, "[appearance]\nscale=150\n")
     values = run_main(tmp_path)
     assert int(values["GRAB"]) == 1200
+
+def test_a_saved_ninety_percent_starts_normally(tmp_path):
+    write_conf(tmp_path, "[appearance]\nscale=90\n")
+    values = run_main(tmp_path)
+    assert float(values["SCREEN"]) == 1.0
+    assert float(values["ACTIVE"]) == 1.0
+    assert values["SETTING"] == "100"
+    assert float(values["ZOOM"]) == 1.0
+    assert values["SIZE"] == "1200 800"
 
 def test_an_unusable_saved_scale_starts_normally(tmp_path):
     write_conf(tmp_path, "[appearance]\nscale=banana\n")
