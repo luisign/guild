@@ -9,7 +9,7 @@ from PySide6.QtWebEngineCore import (
     QWebEngineProfile,
 )
 
-from guild.ui import theme
+from guild.ui import scaling, theme
 from guild.ui.error_pages import render_certificate_error, render_network_error
 from guild.utils.constants import BLANK_URL
 
@@ -35,6 +35,7 @@ class BrowserPage(QWebEnginePage):
             super().__init__(parent)
         else:
             super().__init__(profile, parent)
+        self.setZoomFactor(scaling.page_zoom())
         self.error_kind: str | None = ERROR_NONE
         self.displayed_error: str | None = ERROR_NONE
         self._error_url = QUrl()
