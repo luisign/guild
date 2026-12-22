@@ -212,6 +212,7 @@ class PageManager(QObject):
         page.new_window_blocked.connect(self.popup_blocked)
         page.permissionRequested.connect(partial(self._on_permission_requested, node_id))
         page.child_requested.connect(partial(self._on_child_requested, node_id))
+        view.open_image_requested.connect(partial(self._on_open_image_requested, node_id))
         page.search_requested.connect(partial(self._on_search_requested, node_id))
         page.zoom_changed.connect(partial(self._on_zoom_changed, node_id))
         page.fullScreenRequested.connect(partial(self._on_fullscreen_requested, node_id))
@@ -247,6 +248,10 @@ class PageManager(QObject):
             load=False,
         )
         request.openIn(self._entries[child_id].page)
+
+    def _on_open_image_requested(self, parent_id: int, url: QUrl) -> None:
+        if parent_id in self._entries:
+            self.open_page(url.toString(), parent_id=parent_id, activate=False)
 
     def _on_url_changed(self, node_id: int, url: QUrl) -> None:
         if node_id not in self._entries:
