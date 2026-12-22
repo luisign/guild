@@ -39,6 +39,7 @@ class PageManager(QObject):
     find_finished = Signal(int, object)
     popup_blocked = Signal(QUrl)
     window_requested = Signal(object)
+    search_requested = Signal(int, str)
 
     def __init__(self, profile: QWebEngineProfile | None = None, parent: QObject | None = None):
         super().__init__(parent)
@@ -103,7 +104,7 @@ class PageManager(QObject):
         node = self.graph.create(parent_id=parent_id, url=url, activate=activate, position=position)
         entry = self._make_entry(node.id)
         if load:
-            entry.view.load(QUrl(url))
+            self._load(entry, url)
         self.page_opened.emit(node.id)
         if self.graph.active_id == node.id:
             self._show_active(previous)
@@ -160,7 +161,7 @@ class PageManager(QObject):
 
         if result.new_page is not None:
             new_entry = self._make_entry(result.new_page.id)
-            new_entry.view.load(QUrl(BLANK_URL))
+            self._load(new_entry, BLANK_URL)
 
         self.stack.removeWidget(entry.view)
         entry.view.deleteLater()
@@ -180,9 +181,16 @@ class PageManager(QObject):
         if entry.pending_url is not None:
             url, entry.pending_url = entry.pending_url, None
             entry.restored_url = url
-            entry.view.load(QUrl(url))
+            self._load(entry, url)
         self.stack.setCurrentWidget(entry.view)
         self.active_changed.emit(active, previous)
+
+    @staticmethod
+    def _load(entry: _Entry, url: str) -> None:
+        if url == BLANK_URL:
+            entry.page.show_start_page()
+        else:
+            entry.view.load(QUrl(url))
 
     def _make_entry(self, node_id: int) -> _Entry:
         view = GuildWebView()
@@ -202,10 +210,15 @@ class PageManager(QObject):
         page.new_window_blocked.connect(self.popup_blocked)
         page.permissionRequested.connect(partial(self._on_permission_requested, node_id))
         page.child_requested.connect(partial(self._on_child_requested, node_id))
+        page.search_requested.connect(partial(self._on_search_requested, node_id))
         page.windowCloseRequested.connect(
             lambda i=node_id: QTimer.singleShot(0, self, partial(self.close_page, i))
         )
         return entry
+
+    def _on_search_requested(self, node_id: int, text: str) -> None:
+        if node_id in self._entries:
+            self.search_requested.emit(node_id, text)
 
     def _on_child_requested(self, parent_id: int, request, background: bool) -> None:
         if parent_id not in self._entries:
