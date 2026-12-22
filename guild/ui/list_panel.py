@@ -221,7 +221,7 @@ class ListPanel(GlassFrame):
         return tr("panel.unavailable")
 
     def __init__(self, storage, parent=None, unavailable_message: str | None = None):
-        super().__init__(parent, radius=14.0)
+        super().__init__(parent, radius=14.0, solid=True)
         self.setObjectName("ListPanel")
         self._storage = storage
         self._unavailable_override = unavailable_message
