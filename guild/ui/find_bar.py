@@ -30,7 +30,7 @@ class FindBar(GlassFrame):
     closed = Signal()
 
     def __init__(self, parent=None):
-        super().__init__(parent, radius=12.0)
+        super().__init__(parent, radius=12.0, solid=True)
         self.setObjectName("FindBar")
 
         self.field = _FindField()
