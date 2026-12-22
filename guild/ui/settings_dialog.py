@@ -15,6 +15,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 from guild.core.settings import (
+    SCALES,
     STARTUP_BLANK,
     STARTUP_RESTORE,
     THEME_DARK,
@@ -30,6 +31,7 @@ from guild.utils.constants import SEARCH_ENGINES
 MAX_WIDTH = 440
 MIN_WIDTH = 340
 CHOICE_HEIGHT = 32
+COMPACT_WIDTH = 60
 FOLDER_HEIGHT = 18
 MIN_BODY_HEIGHT = 48
 
@@ -46,6 +48,9 @@ def startup_labels() -> dict[str, str]:
 def language_labels() -> dict[str, str]:
     return dict(LANGUAGE_NAMES)
 
+def scale_labels() -> dict[str, str]:
+    return {str(percent): f"{percent}%" for percent in SCALES}
+
 def pick_folder(parent: QWidget | None, start: Path) -> str | None:
     chosen = QFileDialog.getExistingDirectory(parent, tr("settings.downloads.picker"), str(start))
     return chosen or None
@@ -53,7 +58,7 @@ def pick_folder(parent: QWidget | None, start: Path) -> str | None:
 class ChoiceRow(QWidget):
     chosen = Signal(str)
 
-    def __init__(self, options: dict[str, str], parent=None):
+    def __init__(self, options: dict[str, str], parent=None, compact: bool = False):
         super().__init__(parent)
         self.buttons: dict[str, QPushButton] = {}
         self._group = QButtonGroup(self)
@@ -67,6 +72,9 @@ class ChoiceRow(QWidget):
             button.setCheckable(True)
             button.setCursor(Qt.CursorShape.PointingHandCursor)
             button.setFixedHeight(CHOICE_HEIGHT)
+            if compact:
+                button.setProperty("compact", True)
+                button.setFixedWidth(COMPACT_WIDTH)
             button.clicked.connect(partial(self._on_clicked, key))
             self._group.addButton(button)
             self.buttons[key] = button
@@ -107,6 +115,9 @@ class SettingsDialog(GlassFrame):
         self.theme_row = ChoiceRow(theme_labels())
         self.language_row = ChoiceRow(language_labels())
         self.language_note = self._label(tr("settings.applies_next_start"), "SettingsNote")
+        self.scale_row = ChoiceRow(scale_labels(), compact=True)
+        self.scale_row.setToolTip(tr("settings.scale.tip"))
+        self.scale_note = self._label(tr("settings.applies_next_start"), "SettingsNote")
         self.startup_row = ChoiceRow(startup_labels())
         self.startup_note = self._label(tr("settings.applies_next_start"), "SettingsNote")
         self.search_row = ChoiceRow({name: name for name in SEARCH_ENGINES})
@@ -141,6 +152,10 @@ class SettingsDialog(GlassFrame):
         body.addWidget(self._label(tr("settings.language.heading"), "SettingsHeading"))
         body.addWidget(self.language_row)
         body.addWidget(self.language_note)
+        body.addSpacing(4)
+        body.addWidget(self._label(tr("settings.scale.heading"), "SettingsHeading"))
+        body.addWidget(self.scale_row)
+        body.addWidget(self.scale_note)
         body.addSpacing(4)
         body.addWidget(self._label(tr("settings.startup.heading"), "SettingsHeading"))
         body.addWidget(self.startup_row)
@@ -177,6 +192,7 @@ class SettingsDialog(GlassFrame):
 
         self.theme_row.chosen.connect(self._settings.set_theme)
         self.language_row.chosen.connect(self._settings.set_language)
+        self.scale_row.chosen.connect(self._choose_scale)
         self.startup_row.chosen.connect(self._settings.set_startup)
         self.search_row.chosen.connect(self._settings.set_search_engine)
         self.folder_button.clicked.connect(self._pick_folder)
@@ -204,6 +220,7 @@ class SettingsDialog(GlassFrame):
         settings = self._settings
         self.theme_row.set_current(settings.theme)
         self.language_row.set_current(settings.language)
+        self.scale_row.set_current(str(settings.ui_scale))
         self.startup_row.set_current(settings.startup)
         self.search_row.set_current(settings.search_engine)
         folder = str(settings.download_folder())
@@ -233,6 +250,9 @@ class SettingsDialog(GlassFrame):
 
     def focus_default(self) -> None:
         self.close_button.setFocus()
+
+    def _choose_scale(self, key: str) -> None:
+        self._settings.set_ui_scale(int(key))
 
     def _on_settings_changed(self, _key: str) -> None:
         self.refresh()
