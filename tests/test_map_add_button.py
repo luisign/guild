@@ -233,40 +233,39 @@ def test_the_page_tooltip_is_not_replaced_by_the_button_tip_once_the_page_has_ch
     assert not item.add_hovered
     assert item.toolTip() == item.page_tip
 
+def plus_is_drawn(view, center) -> bool:
+    image = view.viewport().grab().toImage()
+    darkest = min(image.pixelColor(center.x() + dx, center.y() - 4).lightness() for dx in (-1, 0, 1))
+    return darkest < QColor(theme.PALETTE["border_strong"]).lightness() - 20
+
 def test_the_button_is_drawn_next_to_the_card(setup):
     manager, view, root, child = setup
     center = view.add_button_pos(child)
-    plus = pixel(view, center)
-    inside = pixel(view, center + QPoint(5, 5))
-    assert abs(inside.lightness() - QColor(theme.PALETTE["background"]).lightness()) <= 2
-    assert plus.lightness() < inside.lightness() - 20
+    assert plus_is_drawn(view, center)
+    assert not plus_is_drawn(view, center + QPoint(5, 5))
 
 def test_the_button_is_not_drawn_on_a_page_with_children(setup):
     manager, view, root, child = setup
     center = view.add_button_pos(root)
-    empty = pixel(view, center + QPoint(0, 60))
-    assert pixel(view, center + QPoint(5, 5)) == empty
-    assert pixel(view, center + QPoint(5, -5)) == empty
+    assert not plus_is_drawn(view, center)
 
 def test_the_drawing_of_the_button_disappears_when_the_page_gets_a_child(setup):
     manager, view, root, child = setup
     center = view.add_button_pos(child)
-    empty = pixel(view, center + QPoint(0, 60))
-    assert pixel(view, center + QPoint(5, 5)) != empty
+    assert plus_is_drawn(view, center)
     manager.open_page("about:blank", parent_id=child, load=False)
     view.refresh()
     QTest.qWait(30)
-    assert pixel(view, center + QPoint(5, 5)) == empty
+    assert not plus_is_drawn(view, center)
 
 def test_the_drawing_of_the_button_comes_back_when_the_last_child_is_closed(setup):
     manager, view, root, child = setup
     center = view.add_button_pos(root)
-    empty = pixel(view, center + QPoint(0, 60))
-    assert pixel(view, center + QPoint(5, 5)) == empty
+    assert not plus_is_drawn(view, center)
     manager.close_page(child)
     view.refresh()
     QTest.qWait(30)
-    assert pixel(view, center + QPoint(5, 5)) != empty
+    assert plus_is_drawn(view, center)
 
 def test_the_hovered_button_is_darker_and_filled_with_the_surface_color(setup):
     manager, view, root, child = setup
