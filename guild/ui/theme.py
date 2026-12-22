@@ -287,6 +287,7 @@ QFrame#PermissionPopover QPushButton:hover, QFrame#ClearDataDialog QPushButton:h
 QFrame#PermissionPopover QPushButton:pressed, QFrame#ClearDataDialog QPushButton:pressed, QFrame#SettingsDialog QPushButton:pressed {{ background: {pressed}; }}
 QFrame#ClearDataDialog QPushButton:focus, QFrame#SettingsDialog QPushButton:focus {{ border: 1px solid {p['accent']}; }}
 QFrame#SettingsDialog QPushButton:disabled {{ color: {p['icon_disabled']}; border: 1px solid {p['border']}; }}
+QFrame#SettingsDialog QPushButton#SettingsChoice[compact="true"] {{ padding: 6px 6px; }}
 QFrame#SettingsDialog QPushButton#SettingsChoice:checked {{ background: {p['accent']}; color: {p['surface']}; border: 1px solid {p['accent']}; }}
 QFrame#SettingsDialog QPushButton#SettingsChoice:checked:hover {{ background: {blend(p['accent'], 0.85, p['surface'])}; }}
 QFrame#SettingsDialog QPushButton#SettingsChoice:checked:pressed {{ background: {blend(p['accent'], 0.7, '#000000')}; }}
