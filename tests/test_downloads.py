@@ -18,6 +18,7 @@ from guild.core.downloads import (
     format_size,
     split_name,
     unique_name,
+    with_image_extension,
 )
 
 _State = QWebEngineDownloadRequest.DownloadState
@@ -29,8 +30,9 @@ class FakeRequest(QObject):
     downloadFileNameChanged = Signal()
     stateChanged = Signal(object)
 
-    def __init__(self, name="file.bin", page=None, save_page=False, suggested=None):
+    def __init__(self, name="file.bin", page=None, save_page=False, suggested=None, mime="application/octet-stream"):
         super().__init__()
+        self._mime = mime
         self._name = name
         self._suggested = name if suggested is None else suggested
         self._page = page
@@ -52,6 +54,9 @@ class FakeRequest(QObject):
 
     def page(self):
         return self._page
+
+    def mimeType(self):
+        return self._mime
 
     def downloadFileName(self):
         self._alive()
@@ -436,6 +441,71 @@ def test_an_existing_file_is_never_overwritten(setup):
     request = ask(profile, FakeRequest("report.pdf", page))
     assert request._name == "report (2).pdf"
     assert (folder / "report.pdf").read_text(encoding="utf-8") == "old"
+
+@pytest.mark.parametrize(
+    "name, mime, expected",
+    [
+        ("foto", "image/png", "foto.png"),
+        ("foto.png", "image/png", "foto.png"),
+        ("FOTO.PNG", "image/png", "FOTO.PNG"),
+        ("foto", "image/jpeg", "foto.jpg"),
+        ("foto.jpeg", "image/jpeg", "foto.jpeg"),
+        ("foto.jfif", "image/jpeg", "foto.jfif"),
+        ("foto.jpg", "image/png", "foto.jpg.png"),
+        ("image.php", "image/webp", "image.php.webp"),
+        ("images", "image/gif", "images.gif"),
+        ("logo", "image/svg+xml", "logo.svg"),
+        ("logo.svg", "image/svg+xml", "logo.svg"),
+        ("icone", "image/x-icon", "icone.ico"),
+        ("icone", "image/vnd.microsoft.icon", "icone.ico"),
+        ("foto", "image/avif", "foto.avif"),
+        ("foto", "image/bmp", "foto.bmp"),
+        ("foto", "image/tiff", "foto.tif"),
+        ("foto.tiff", "image/tiff", "foto.tiff"),
+        ("foto", "image/png; charset=binary", "foto.png"),
+        ("foto", "IMAGE/PNG", "foto.png"),
+        ("foto", " image/png ", "foto.png"),
+        ("foto", "image/desconhecida", "foto"),
+        ("relatorio", "application/pdf", "relatorio"),
+        ("relatorio", "application/octet-stream", "relatorio"),
+        ("foto", "", "foto"),
+        ("foto", None, "foto"),
+        ("a.b.c", "image/png", "a.b.c.png"),
+        ("download", "image/jpeg", "download.jpg"),
+    ],
+)
+def test_an_image_without_its_extension_gets_the_one_of_its_type(name, mime, expected):
+    assert with_image_extension(name, mime) == expected
+
+def test_an_image_without_an_extension_is_saved_with_the_one_of_its_type(setup):
+    profile, manager, folder, controller, page, added = setup
+    request = ask(profile, FakeRequest("images", page, mime="image/jpeg"))
+    assert request._name == "images.jpg"
+    assert added[0][0].path == folder / "images.jpg"
+
+def test_an_image_with_no_name_at_all_is_called_download_with_its_extension(setup):
+    profile, manager, folder, controller, page, added = setup
+    request = ask(profile, FakeRequest("", page, mime="image/png"))
+    assert request._name == "download.png"
+
+def test_the_extension_of_an_image_is_added_before_looking_for_a_free_name(setup):
+    profile, manager, folder, controller, page, added = setup
+    folder.mkdir()
+    (folder / "foto.png").write_text("old", encoding="utf-8")
+    request = ask(profile, FakeRequest("foto", page, mime="image/png"))
+    assert request._name == "foto (1).png"
+    assert (folder / "foto.png").read_text(encoding="utf-8") == "old"
+
+def test_a_file_that_is_not_an_image_keeps_its_name(setup):
+    profile, manager, folder, controller, page, added = setup
+    request = ask(profile, FakeRequest("relatorio", page, mime="application/pdf"))
+    assert request._name == "relatorio"
+
+def test_a_very_long_image_name_keeps_room_for_its_extension(setup):
+    profile, manager, folder, controller, page, added = setup
+    request = ask(profile, FakeRequest("x" * 400, page, mime="image/png"))
+    assert request._name.endswith(".png")
+    assert len(request._name.encode()) <= 255
 
 def test_a_partial_file_from_another_download_counts_as_taken(setup):
     profile, manager, folder, controller, page, added = setup
