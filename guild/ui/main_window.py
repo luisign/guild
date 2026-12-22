@@ -29,7 +29,7 @@ from guild.core.settings import Settings
 from guild.core.storage import NullStorage
 from guild.i18n import tr
 from guild.ui.browser_page import ERROR_CERTIFICATE, ERROR_NETWORK
-from guild.ui import icons, theme
+from guild.ui import icons, scaling, theme
 from guild.ui.bookmarks_panel import BookmarksPanel
 from guild.ui.clear_data_dialog import ClearDataDialog
 from guild.ui.download_toast import DownloadToast
@@ -48,6 +48,8 @@ from guild.utils.url_utils import is_saveable_url, resolve_input
 logger = logging.getLogger("guild.window")
 
 BAR_SIDE_MARGIN = 2
+DEFAULT_WIDTH = 1200
+DEFAULT_HEIGHT = 800
 
 _SECURITY_KEYS = {
     SECURE: (None, "security.secure.tip"),
@@ -107,7 +109,7 @@ class MainWindow(QMainWindow):
 
         self.setWindowFlag(Qt.WindowType.FramelessWindowHint, True)
         self.setWindowTitle(self._base_title())
-        self.resize(1200, 800)
+        self.resize(round(DEFAULT_WIDTH / scaling.active()), round(DEFAULT_HEIGHT / scaling.active()))
 
         self.manager = PageManager(profile, self)
         self._build_ui()
