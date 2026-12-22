@@ -34,3 +34,10 @@ def _portuguese_after_each_test():
     from guild import i18n
 
     i18n.set_language(i18n.DEFAULT_LANGUAGE)
+
+@pytest.fixture(autouse=True)
+def _normal_scale_after_each_test():
+    yield
+    from guild.ui import scaling
+
+    scaling.set_active(1.0)
