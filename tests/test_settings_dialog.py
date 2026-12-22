@@ -269,6 +269,8 @@ def test_nothing_is_clipped_and_the_height_fits_exactly(dialog, settings, tmp_pa
         dialog.theme_row,
         dialog.language_row,
         dialog.language_note,
+        dialog.scale_row,
+        dialog.scale_note,
         dialog.startup_row,
         dialog.startup_note,
         dialog.search_row,
@@ -281,7 +283,7 @@ def test_nothing_is_clipped_and_the_height_fits_exactly(dialog, settings, tmp_pa
         children.append(dialog.folder_reset_button)
     for child in children:
         rect = QRect(child.mapTo(dialog, child.rect().topLeft()), child.size())
-        assert inside.contains(rect), child.objectName() or child.text()
+        assert inside.contains(rect), child.objectName() or child.metaObject().className()
     for row in (dialog.theme_row, dialog.language_row, dialog.startup_row, dialog.search_row):
         for button in row.buttons.values():
             assert button.width() >= button.sizeHint().width()
@@ -435,5 +437,5 @@ def test_the_dialog_uses_the_default_picker_when_none_is_given(app, settings):
 
 def test_every_button_is_a_push_button_that_never_becomes_the_default(dialog):
     buttons = dialog.findChildren(QPushButton)
-    assert len(buttons) == 2 + 3 + 3 + 3 + 4
+    assert len(buttons) == 2 + 3 + 3 + 4 + 3 + 4
     assert all(not button.autoDefault() for button in buttons)
