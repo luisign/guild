@@ -34,7 +34,7 @@ pip install -r requirements-dev.txt
 python -m pytest
 ```
 
-The suite has about 1,900 tests. It runs headless (`QT_QPA_PLATFORM=offscreen` is set automatically) and uses real Qt WebEngine pages, local HTTP servers, and temporary databases. The full run uses several GB of RAM. On a small machine, run it in parts (for example `python -m pytest tests/test_map_*.py`).
+The suite runs headless (`QT_QPA_PLATFORM=offscreen` is set automatically) and uses real Qt WebEngine pages, local HTTP servers, and temporary databases. The full run uses several GB of RAM. On a small machine, run it in parts (for example `python -m pytest tests/test_map_*.py`).
 
 ## Details
 
