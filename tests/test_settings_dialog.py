@@ -437,5 +437,5 @@ def test_the_dialog_uses_the_default_picker_when_none_is_given(app, settings):
 
 def test_every_button_is_a_push_button_that_never_becomes_the_default(dialog):
     buttons = dialog.findChildren(QPushButton)
-    assert len(buttons) == 2 + 3 + 3 + 4 + 3 + 4
+    assert len(buttons) == 2 + 3 + 3 + 3 + 3 + 4
     assert all(not button.autoDefault() for button in buttons)
