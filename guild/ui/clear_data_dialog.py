@@ -16,7 +16,7 @@ class ClearDataDialog(GlassFrame):
     dismissed = Signal()
 
     def __init__(self, parent=None):
-        super().__init__(parent, radius=14.0)
+        super().__init__(parent, radius=14.0, solid=True)
         self.setObjectName("ClearDataDialog")
         self._state = CONFIRM
 
