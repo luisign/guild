@@ -7,9 +7,10 @@ from guild.ui import theme
 SHADOW_LAYERS = 7
 
 class GlassFrame(QFrame):
-    def __init__(self, parent=None, radius: float = 14.0):
+    def __init__(self, parent=None, radius: float = 14.0, solid: bool = False):
         super().__init__(parent)
         self._radius = radius
+        self._solid = solid
         self._effects = theme.effects_enabled()
         theme.notifier.changed.connect(self.update)
         self._pad = SHADOW_LAYERS + 1 if self._effects else 1
@@ -25,6 +26,8 @@ class GlassFrame(QFrame):
         body = self._body()
         if not self._effects:
             self._paint_flat(painter, body)
+        elif self._solid:
+            self._paint_panel(painter, body)
         else:
             self._paint_glass(painter, body)
         painter.end()
@@ -34,10 +37,9 @@ class GlassFrame(QFrame):
         painter.setPen(QPen(QColor(theme.PALETTE["border"]), 1))
         painter.drawRoundedRect(body, self._radius, self._radius)
 
-    def _paint_glass(self, painter: QPainter, body: QRectF) -> None:
+    def _paint_shadow(self, painter: QPainter, body: QRectF) -> None:
         r = self._radius
         sr, sg, sb = theme.SHADOW_RGB
-        gr, gg, gb = theme.GLASS_RGB
         painter.setPen(Qt.PenStyle.NoPen)
         for i in range(SHADOW_LAYERS, 0, -1):
             spread = i
@@ -45,6 +47,17 @@ class GlassFrame(QFrame):
             painter.setBrush(QColor(sr, sg, sb, alpha))
             rect = body.adjusted(-spread, -spread, spread, spread).translated(0, self._shadow_dy)
             painter.drawRoundedRect(rect, r + spread, r + spread)
+
+    def _paint_panel(self, painter: QPainter, body: QRectF) -> None:
+        self._paint_shadow(painter, body)
+        painter.setBrush(QColor(theme.PALETTE["surface"]))
+        painter.setPen(QPen(QColor(theme.PALETTE["border_strong"]), 1))
+        painter.drawRoundedRect(body, self._radius, self._radius)
+
+    def _paint_glass(self, painter: QPainter, body: QRectF) -> None:
+        r = self._radius
+        gr, gg, gb = theme.GLASS_RGB
+        self._paint_shadow(painter, body)
 
         fill = QLinearGradient(body.topLeft(), body.bottomLeft())
         fill.setColorAt(0.0, QColor(gr, gg, gb, theme.GLASS_TOP_ALPHA))
