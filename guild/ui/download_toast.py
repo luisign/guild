@@ -138,7 +138,7 @@ class DownloadToast(GlassFrame):
     changed = Signal()
 
     def __init__(self, parent=None, done_ms: int = DONE_MS, cancelled_ms: int = CANCELLED_MS, failed_ms: int = FAILED_MS):
-        super().__init__(parent, radius=12.0)
+        super().__init__(parent, radius=12.0, solid=True)
         self.setObjectName("DownloadToast")
         self._expiry = {
             DownloadState.DONE: done_ms,
