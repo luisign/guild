@@ -97,7 +97,7 @@ class SettingsDialog(GlassFrame):
         parent=None,
         choose_folder: Callable[[QWidget | None, Path], str | None] = pick_folder,
     ):
-        super().__init__(parent, radius=14.0)
+        super().__init__(parent, radius=14.0, solid=True)
         self.setObjectName("SettingsDialog")
         self._settings = settings
         self._choose_folder = choose_folder
