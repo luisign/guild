@@ -1,13 +1,17 @@
 from __future__ import annotations
+from PySide6.QtCore import QUrl, Signal
 from PySide6.QtGui import QAction
-from PySide6.QtWebEngineCore import QWebEnginePage
+from PySide6.QtWebEngineCore import QWebEngineContextMenuRequest, QWebEnginePage
 from PySide6.QtWebEngineWidgets import QWebEngineView
 from PySide6.QtWidgets import QMenu
 from guild.i18n import tr
 
 WebAction = QWebEnginePage.WebAction
+MediaType = QWebEngineContextMenuRequest.MediaType
 
 class GuildWebView(QWebEngineView):
+    open_image_requested = Signal(QUrl)
+
     def __init__(self, parent=None):
         super().__init__(parent)
         self.last_menu: QMenu | None = None
@@ -17,6 +21,14 @@ class GuildWebView(QWebEngineView):
         entry.setEnabled(self.pageAction(action).isEnabled())
         entry.triggered.connect(lambda: self.triggerPageAction(action))
         return entry
+
+    def _image_items(self, menu: QMenu, url: QUrl) -> None:
+        self._page_action(menu, tr("web.save_image"), WebAction.DownloadImageToDisk)
+        self._page_action(menu, tr("web.copy_image"), WebAction.CopyImageToClipboard)
+        self._page_action(menu, tr("web.copy_image_address"), WebAction.CopyImageUrlToClipboard)
+        entry = menu.addAction(tr("web.open_image_page"))
+        entry.triggered.connect(lambda: self.open_image_requested.emit(url))
+        menu.addSeparator()
 
     def build_context_menu(self) -> QMenu | None:
         request = self.lastContextMenuRequest()
@@ -29,6 +41,9 @@ class GuildWebView(QWebEngineView):
             self._page_action(menu, tr("web.open_link_window"), WebAction.OpenLinkInNewWindow)
             self._page_action(menu, tr("web.copy_link"), WebAction.CopyLinkToClipboard)
             menu.addSeparator()
+        image = request.mediaUrl()
+        if request.mediaType() == MediaType.MediaTypeImage and image.isValid():
+            self._image_items(menu, image)
         if request.isContentEditable():
             self._page_action(menu, tr("web.cut"), WebAction.Cut)
             self._page_action(menu, tr("web.copy"), WebAction.Copy)
