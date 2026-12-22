@@ -12,6 +12,7 @@ from PySide6.QtGui import (
     QPen,
     QPixmap,
     QPolygonF,
+    QTransform,
 )
 from PySide6.QtWidgets import QGraphicsItem, QGraphicsObject, QGraphicsScene, QGraphicsView, QMenu
 from guild.core import map_layout
@@ -46,6 +47,44 @@ SPINNER_GAP = 3.0
 SPINNER_STEP = 30
 SPINNER_ARC = 100
 SPIN_INTERVAL_MS = 60
+GRID_STEP = 24.0
+GRID_FULL = 20.0
+GRID_HIDE = 10.0
+GRID_DOT_RADIUS = 1.0
+GRID_DOT_MIN = 0.8
+GRID_DOT_MAX = 1.4
+GRID_MAX_DOTS = 40000
+
+def grid_plan(zoom: float) -> tuple[float, float]:
+    level = 0
+    while GRID_STEP * zoom * 2**level < GRID_FULL and level < 40:
+        level += 1
+    step = GRID_STEP * 2**level
+    if level == 0:
+        return step, 0.0
+    fine = step * zoom / 2
+    fade = (fine - GRID_HIDE) / (GRID_FULL - GRID_HIDE)
+    return step, fade
+
+def grid_dot_radius(zoom: float) -> float:
+    return GRID_DOT_RADIUS * min(GRID_DOT_MAX, max(GRID_DOT_MIN, math.sqrt(zoom)))
+
+def grid_points(area: QRectF, step: float, transform: QTransform, skip_coarse: bool = False) -> QPolygonF:
+    first_x, last_x = math.floor(area.left() / step), math.ceil(area.right() / step)
+    first_y, last_y = math.floor(area.top() / step), math.ceil(area.bottom() / step)
+    points = QPolygonF()
+    if (last_x - first_x + 1) * (last_y - first_y + 1) > GRID_MAX_DOTS:
+        return points
+    scale_x, scale_y = transform.m11(), transform.m22()
+    shift_x, shift_y = transform.dx(), transform.dy()
+    columns = [(ix, math.floor(ix * step * scale_x + shift_x) + 0.5) for ix in range(first_x, last_x + 1)]
+    for iy in range(first_y, last_y + 1):
+        y = math.floor(iy * step * scale_y + shift_y) + 0.5
+        for ix, x in columns:
+            if skip_coarse and ix % 2 == 0 and iy % 2 == 0:
+                continue
+            points.append(QPointF(x, y))
+    return points
 
 class SpinnerItem(QGraphicsItem):
     def __init__(self, parent: QGraphicsItem):
@@ -501,6 +540,29 @@ class MapView(QGraphicsView):
 
     def item_for(self, node_id: int) -> NodeItem | None:
         return self._nodes.get(node_id)
+
+    def drawBackground(self, painter: QPainter, rect: QRectF) -> None:
+        painter.fillRect(rect, QColor(theme.PALETTE["background"]))
+        zoom = self.zoom
+        step, fade = grid_plan(zoom)
+        radius = grid_dot_radius(zoom)
+        transform = painter.worldTransform()
+        painter.save()
+        painter.resetTransform()
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        color = QColor(theme.PALETTE["map_grid"])
+        pen = QPen(color, 2.0 * radius)
+        pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+        if fade > 0.0:
+            faded = QColor(color)
+            faded.setAlphaF(fade)
+            pen.setColor(faded)
+            painter.setPen(pen)
+            painter.drawPoints(grid_points(rect, step / 2, transform, skip_coarse=True))
+            pen.setColor(color)
+        painter.setPen(pen)
+        painter.drawPoints(grid_points(rect, step, transform))
+        painter.restore()
 
     def _on_theme_changed(self) -> None:
         for item in self.scene().items():
