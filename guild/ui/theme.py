@@ -242,6 +242,12 @@ QFrame#AddressField QLineEdit {{
 }}
 QFrame#AddressField QToolButton {{ padding: 4px; border-radius: 6px; }}
 
+QFrame#AddressField QToolButton#ZoomBadge {{
+    padding: 2px 8px; border-radius: 8px; font-size: 12px; font-weight: 600; color: {p['text_secondary']};
+}}
+QFrame#AddressField QToolButton#ZoomBadge:hover {{ background: {hover}; color: {p['text']}; }}
+QFrame#AddressField QToolButton#ZoomBadge:pressed {{ background: {pressed}; }}
+
 QLabel#SecurityBadge {{ padding: 2px 8px; border-radius: 8px; font-size: 12px; font-weight: 600; }}
 QLabel#SecurityBadge[state="secure"] {{ color: {p['secure']}; background: {tint('secure', 0.10)}; padding: 2px 6px; }}
 QLabel#SecurityBadge[state="insecure"] {{ color: {p['insecure']}; background: {tint('insecure', 0.11)}; }}
@@ -317,5 +323,11 @@ QMenu {{ background: {p['surface']}; border: 1px solid {p['border']}; padding: 6
 QMenu::item {{ padding: 7px 24px 7px 14px; border-radius: 6px; }}
 QMenu::item:selected {{ background: {hover}; color: {p['text']}; }}
 QMenu::item:disabled {{ color: {p['text_secondary']}; }}
+QMenu QWidget#ZoomRow {{ background: transparent; }}
+QMenu QToolButton#ZoomRowStep {{ min-width: 24px; max-width: 24px; min-height: 24px; max-height: 24px; padding: 0; border-radius: 6px; font-size: 16px; }}
+QMenu QToolButton#ZoomRowStep:hover, QMenu QToolButton#ZoomRowValue:hover {{ background: {hover}; }}
+QMenu QToolButton#ZoomRowStep:pressed, QMenu QToolButton#ZoomRowValue:pressed {{ background: {pressed}; }}
+QMenu QToolButton#ZoomRowStep:disabled, QMenu QToolButton#ZoomRowValue:disabled {{ color: {p['text_secondary']}; background: transparent; }}
+QMenu QToolButton#ZoomRowValue {{ min-width: 46px; min-height: 24px; max-height: 24px; padding: 0 4px; border-radius: 6px; }}
 QMenu::separator {{ height: 1px; background: {p['border']}; margin: 5px 8px; }}
 """
