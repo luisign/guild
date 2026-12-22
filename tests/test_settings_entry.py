@@ -29,6 +29,7 @@ def fake_exec():
     window = windows[0]
     print("WINDOWS", len(windows))
     print("URL", window.page.requestedUrl().toString())
+    print("SHOWN", window.page.url().toString())
     print("PAGES", len(window.manager.graph.nodes()))
     print("ENGINE", window.settings.search_engine)
     print("STARTUP", window.settings.startup)
@@ -122,4 +123,5 @@ def test_the_blank_page_preference_skips_the_saved_session(tmp_path):
     values = run_main(tmp_path)
     assert values["STARTUP"] == "blank"
     assert values["PAGES"] == "1"
-    assert values["URL"] in ("", "about:blank")
+    assert values["SHOWN"] in ("", "about:blank")
+    assert values["URL"].startswith("data:text/html")
