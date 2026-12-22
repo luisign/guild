@@ -59,6 +59,8 @@ TEXTS = {
     "settings.theme.light": "Claro",
     "settings.theme.dark": "Escuro",
     "settings.language.heading": "Idioma",
+    "settings.scale.heading": "Escala da interface",
+    "settings.scale.tip": "Muda só a interface do Guild; as páginas ficam no tamanho normal.",
     "settings.startup.heading": "Ao iniciar",
     "settings.startup.restore": "Última sessão",
     "settings.startup.blank": "Página em branco",
