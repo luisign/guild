@@ -324,6 +324,7 @@ class MainWindow(QMainWindow):
         manager.error_changed.connect(lambda i: self._if_active(i, self._update_security))
         manager.find_finished.connect(lambda i, result: self._if_active(i, self._on_find_finished, result))
         manager.window_requested.connect(self.new_window_requested)
+        manager.search_requested.connect(self._on_start_search)
         manager.permissions.changed.connect(lambda i: self._if_active(i, self._sync_permission_popover))
         self.downloads = DownloadController(self._profile, manager, self._download_folder, self)
         self.downloads.item_added.connect(self.download_toast.add_item)
@@ -365,12 +366,27 @@ class MainWindow(QMainWindow):
             shortcut.setAutoRepeat(False)
             self.shortcuts[sequence] = shortcut
 
+    def _resolve(self, text: str) -> str | None:
+        return resolve_input(text, self._search_template or self.settings.search_template())
+
     def navigate(self, text: str) -> None:
-        url = resolve_input(text, self._search_template or self.settings.search_template())
+        url = self._resolve(text)
         if url is None:
             return
-        self.view.load(QUrl(url))
+        if url == BLANK_URL:
+            self.manager.current_page.show_start_page()
+        else:
+            self.view.load(QUrl(url))
         self.view.setFocus()
+
+    def _on_start_search(self, node_id: int, text: str) -> None:
+        url = self._resolve(text)
+        if url is None or url == BLANK_URL:
+            return
+        view = self.manager.view_of(node_id)
+        view.load(QUrl(url))
+        if node_id == self.manager.current_id:
+            view.setFocus()
 
     def open_new_window(self) -> None:
         self.new_window_requested.emit(None)
