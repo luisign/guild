@@ -27,7 +27,8 @@ def clean_env(monkeypatch):
     return monkeypatch
 
 def test_the_scales_on_offer_are_the_documented_ones():
-    assert SCALES == (90, 100, 125, 150)
+    assert SCALES == (100, 125, 150)
+    assert 90 not in SCALES
     assert DEFAULT_SCALE == 100
     assert DEFAULT_SCALE in SCALES
 
@@ -54,13 +55,13 @@ def test_the_scale_works_without_a_file(app):
     settings.set_ui_scale(150)
     assert settings.ui_scale == 150
 
-@pytest.mark.parametrize("stored", ["abc", "110", "0", "-100", "", "125.5", "1e2", "1.25", "10000"])
+@pytest.mark.parametrize("stored", ["abc", "90", "110", "0", "-100", "", "125.5", "1e2", "1.25", "10000"])
 def test_an_unusable_stored_scale_falls_back_to_one_hundred(app, tmp_path, stored):
     path = tmp_path / "guild.conf"
     write_conf(path, stored)
     assert Settings(path).ui_scale == 100
 
-@pytest.mark.parametrize("value", [110, 0, -100, 200, 1.25, 125.0, "125", None, True, False])
+@pytest.mark.parametrize("value", [90, 110, 0, -100, 200, 1.25, 125.0, "125", None, True, False])
 def test_an_unknown_scale_is_refused(app, value):
     settings = Settings()
     with pytest.raises(ValueError):
@@ -86,7 +87,7 @@ def test_changing_the_scale_does_not_touch_the_other_settings(app, tmp_path):
     assert settings.language == "en"
     assert settings.startup == "restore"
 
-@pytest.mark.parametrize("percent, expected", [(90, "0.9"), (125, "1.25"), (150, "1.5")])
+@pytest.mark.parametrize("percent, expected", [(125, "1.25"), (150, "1.5")])
 def test_the_saved_scale_is_handed_to_qt_before_the_app_starts(clean_env, tmp_path, percent, expected):
     path = tmp_path / "guild.conf"
     write_conf(path, percent)
@@ -106,6 +107,28 @@ def test_one_hundred_percent_leaves_qt_alone(clean_env, tmp_path):
 def test_a_missing_file_leaves_qt_alone(clean_env, tmp_path):
     assert scaling.prepare(tmp_path / "nope" / "guild.conf") == 1.0
     assert scaling.ENV_VAR not in os.environ
+
+def test_a_saved_ninety_percent_from_an_older_version_leaves_qt_alone(clean_env, tmp_path):
+    path = tmp_path / "guild.conf"
+    write_conf(path, 90)
+    assert scaling.prepare(path) == 1.0
+    assert scaling.ENV_VAR not in os.environ
+    assert scaling.active() == 1.0
+    assert scaling.page_zoom() == 1.0
+
+def test_a_saved_ninety_percent_is_shown_and_kept_as_one_hundred(app, tmp_path):
+    path = tmp_path / "guild.conf"
+    write_conf(path, 90)
+    settings = Settings(path)
+    assert settings.ui_scale == 100
+    settings.set_ui_scale(125)
+    assert Settings(path).ui_scale == 125
+
+def test_the_dialog_has_no_ninety_percent_button(make_dialog):
+    settings = Settings()
+    dialog = make_dialog(settings=settings)
+    assert "90" not in dialog.scale_row.buttons
+    assert all("90" not in button.text() for button in dialog.scale_row.buttons.values())
 
 def test_an_unusable_saved_scale_leaves_qt_alone(clean_env, tmp_path):
     path = tmp_path / "guild.conf"
@@ -136,7 +159,7 @@ def test_pages_are_not_zoomed_at_one_hundred_percent(app):
     assert page.zoomFactor() == 1.0
     page.deleteLater()
 
-@pytest.mark.parametrize("active, expected", [(1.5, 1 / 1.5), (1.25, 1 / 1.25), (0.9, 1 / 0.9)])
+@pytest.mark.parametrize("active, expected", [(1.5, 1 / 1.5), (1.25, 1 / 1.25)])
 def test_pages_are_zoomed_the_opposite_way_so_they_keep_their_size(app, active, expected):
     scaling.set_active(active)
     page = BrowserPage()
@@ -164,7 +187,7 @@ def test_the_page_zoom_survives_navigation_and_error_pages(app, tmp_path):
 
 @pytest.mark.parametrize(
     "active, size",
-    [(1.0, (1200, 800)), (1.5, (800, 533)), (1.25, (960, 640)), (0.9, (1333, 889))],
+    [(1.0, (1200, 800)), (1.5, (800, 533)), (1.25, (960, 640))],
 )
 def test_the_first_window_keeps_its_size_on_screen(app, active, size):
     scaling.set_active(active)
@@ -197,10 +220,10 @@ def make_dialog(app):
     for dialog in made:
         dialog.deleteLater()
 
-def test_the_dialog_offers_the_four_scales_with_the_current_one_chosen(make_dialog):
+def test_the_dialog_offers_the_three_scales_with_the_current_one_chosen(make_dialog):
     dialog = make_dialog()
-    assert list(dialog.scale_row.buttons) == ["90", "100", "125", "150"]
-    assert [button.text() for button in dialog.scale_row.buttons.values()] == ["90%", "100%", "125%", "150%"]
+    assert list(dialog.scale_row.buttons) == ["100", "125", "150"]
+    assert [button.text() for button in dialog.scale_row.buttons.values()] == ["100%", "125%", "150%"]
     assert dialog.scale_row.current == "100"
 
 @EVERY_SCALE
@@ -212,7 +235,7 @@ def test_the_dialog_starts_on_the_saved_scale(make_dialog, percent):
 @EVERY_SCALE
 def test_clicking_a_scale_saves_it(make_dialog, percent):
     settings = Settings()
-    settings.set_ui_scale(90 if percent != 90 else 150)
+    settings.set_ui_scale(125 if percent != 125 else 150)
     dialog = make_dialog(settings=settings)
     QTest.mouseClick(dialog.scale_row.buttons[str(percent)], Qt.MouseButton.LeftButton)
     assert settings.ui_scale == percent
