@@ -82,19 +82,20 @@ TEXTS = {
     "settings.close": "Close",
     "clear.title": "Clear browsing data?",
     "clear.body": (
-        "This will delete visit history, cookies, the cache and the permissions saved for sites. "
+        "This will delete visit history, recent searches from the address bar, cookies, the cache and the permissions saved for sites. "
         "You will be signed out of sites that use cookies for login. "
         "Bookmarks, the map and the session don't change, and open pages are not reloaded."
     ),
     "clear.note": "Data that sites store in the browser's local storage is not deleted in this version.",
     "clear.done_title": "Data cleared",
-    "clear.done_body": "History, cookies, cache and saved permissions were deleted.",
+    "clear.done_body": "History, recent searches, cookies, cache and saved permissions were deleted.",
     "clear.failed_title": "Couldn't clear everything",
     "clear.failed_body": "Failed: {items}. The rest was deleted.",
     "clear.cancel": "Cancel",
     "clear.confirm": "Clear data",
     "clear.close": "Close",
     "clear.item.history": "history",
+    "clear.item.searches": "recent searches",
     "clear.item.cookies": "cookies",
     "clear.item.cache": "cache",
     "clear.item.permissions": "permissions",
