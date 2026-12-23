@@ -45,7 +45,7 @@ def test_the_dialog_starts_hidden_in_the_confirmation_state(dialog):
 
 def test_the_confirmation_names_what_is_erased_and_what_is_kept(dialog):
     text = dialog.body.text()
-    for word in ("histórico", "cookies", "cache", "permissões"):
+    for word in ("histórico", "pesquisas recentes", "cookies", "cache", "permissões"):
         assert word in text
     assert "Favoritos" in text
     assert "mapa" in text
@@ -262,10 +262,12 @@ def test_clicking_outside_closes_without_clearing(make_window, site, storage):
     assert len(storage.visits()) == before
 
 def test_confirming_clears_the_history_and_keeps_favorites_and_session(make_window, site, storage):
+    storage.add_typed("google.com")
     window = make_window(site)
     window.open_clear_data_dialog()
     window.clear_dialog.confirm_button.click()
     assert storage.visits() == []
+    assert storage.typed() == []
     assert [b.url for b in storage.bookmarks()] == ["https://example.com/"]
     assert storage.load_session() is not None
     assert window.clear_dialog.state == DONE
@@ -299,6 +301,19 @@ def test_a_failure_is_shown_and_the_rest_is_still_cleaned(make_window, site, sto
     assert window.clear_dialog.state == FAILED
     assert "histórico" in window.clear_dialog.body.text()
     assert profile.listAllPermissions() == []
+
+def test_a_recent_searches_failure_is_named_and_the_rest_is_still_cleaned(make_window, site, storage, monkeypatch):
+    window = make_window(site)
+
+    def broken():
+        raise RuntimeError("falha")
+
+    monkeypatch.setattr(storage, "clear_typed", broken)
+    window.open_clear_data_dialog()
+    window.clear_dialog.confirm_button.click()
+    assert window.clear_dialog.state == FAILED
+    assert "pesquisas recentes" in window.clear_dialog.body.text()
+    assert storage.visits() == []
 
 def test_the_dialog_is_centered_under_the_bar_and_inside_the_window(make_window, site):
     window = make_window(site)
