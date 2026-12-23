@@ -42,6 +42,7 @@ class PageManager(QObject):
     search_requested = Signal(int, str)
     zoom_changed = Signal(int, int)
     fullscreen_requested = Signal(int, object)
+    print_requested = Signal(int)
 
     def __init__(self, profile: QWebEngineProfile | None = None, parent: QObject | None = None):
         super().__init__(parent)
@@ -216,6 +217,7 @@ class PageManager(QObject):
         page.search_requested.connect(partial(self._on_search_requested, node_id))
         page.zoom_changed.connect(partial(self._on_zoom_changed, node_id))
         page.fullScreenRequested.connect(partial(self._on_fullscreen_requested, node_id))
+        page.printRequested.connect(partial(self._on_print_requested, node_id))
         page.windowCloseRequested.connect(
             lambda i=node_id: QTimer.singleShot(0, self, partial(self.close_page, i))
         )
@@ -228,6 +230,10 @@ class PageManager(QObject):
     def _on_zoom_changed(self, node_id: int, percent: int) -> None:
         if node_id in self._entries:
             self.zoom_changed.emit(node_id, percent)
+
+    def _on_print_requested(self, node_id: int) -> None:
+        if node_id in self._entries:
+            self.print_requested.emit(node_id)
 
     def _on_fullscreen_requested(self, node_id: int, request) -> None:
         if node_id in self._entries:
