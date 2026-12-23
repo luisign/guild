@@ -8,7 +8,7 @@ from PySide6.QtNetwork import QNetworkCookie
 from PySide6.QtTest import QTest
 from PySide6.QtWebEngineCore import QWebEnginePage, QWebEnginePermission
 from shiboken6 import delete as delete_qobject
-from guild.core.data_cleaner import CACHE, COOKIES, HISTORY, PERMISSIONS, DataCleaner
+from guild.core.data_cleaner import CACHE, COOKIES, HISTORY, PERMISSIONS, SEARCHES, DataCleaner
 from guild.core.session import SessionPage, SessionSnapshot
 from guild.core.storage import Storage
 from guild.ui.browser_profile import create_normal_profile
@@ -56,9 +56,11 @@ class FakeProfile:
         return [FakePermission(self.log) for _ in range(self.permissions)]
 
 class FakeStorage:
-    def __init__(self, error=None):
+    def __init__(self, error=None, typed_error=None):
         self.error = error
+        self.typed_error = typed_error
         self.cleared = 0
+        self.typed_cleared = 0
 
     def clear_visits(self):
         if self.error:
@@ -66,10 +68,17 @@ class FakeStorage:
         self.cleared += 1
         return 0
 
+    def clear_typed(self):
+        if self.typed_error:
+            raise self.typed_error
+        self.typed_cleared += 1
+        return 0
+
 def test_a_full_cleaning_touches_everything_once():
     profile, storage = FakeProfile(permissions=2), FakeStorage()
     assert DataCleaner(profile, storage).clear() == []
     assert storage.cleared == 1
+    assert storage.typed_cleared == 1
     assert profile.log.count("links") == 1
     assert profile.log.count("cookies") == 1
     assert profile.log.count("cache") == 1
@@ -107,6 +116,30 @@ def test_every_failure_is_listed_in_order():
     profile.clearHttpCache = lambda: (_ for _ in ()).throw(RuntimeError())
     storage = FakeStorage(error=sqlite3.Error())
     assert DataCleaner(profile, storage).clear() == [HISTORY, COOKIES, CACHE]
+
+def test_a_failing_recent_searches_step_is_reported_and_the_others_still_run():
+    profile = FakeProfile()
+    storage = FakeStorage(typed_error=sqlite3.OperationalError("database is locked"))
+    assert DataCleaner(profile, storage).clear() == [SEARCHES]
+    assert storage.cleared == 1
+    assert "links" in profile.log and "cookies" in profile.log and "cache" in profile.log
+
+def test_every_step_failing_is_listed_in_cleaning_order():
+    profile = FakeProfile(failing="permissions")
+    profile.cookieStore = lambda: (_ for _ in ()).throw(RuntimeError())
+    profile.clearHttpCache = lambda: (_ for _ in ()).throw(RuntimeError())
+    storage = FakeStorage(error=sqlite3.Error(), typed_error=sqlite3.Error())
+    assert DataCleaner(profile, storage).clear() == [HISTORY, SEARCHES, COOKIES, CACHE, PERMISSIONS]
+
+def test_clearing_forgets_the_recent_searches_but_keeps_favorites_and_the_session():
+    storage = Storage()
+    storage.add_typed("google.com")
+    storage.add_typed("gatos pretos")
+    storage.add_bookmark("https://example.com/", "Exemplo")
+    assert DataCleaner(FakeProfile(), storage).clear() == []
+    assert storage.typed() == []
+    assert [b.url for b in storage.bookmarks()] == ["https://example.com/"]
+    storage.close()
 
 def test_bookmarks_and_the_saved_session_are_kept():
     storage = Storage()
