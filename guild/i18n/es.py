@@ -82,19 +82,20 @@ TEXTS = {
     "settings.close": "Cerrar",
     "clear.title": "¿Borrar los datos de navegación?",
     "clear.body": (
-        "Se borrarán el historial de visitas, las cookies, la caché y los permisos guardados de los sitios. "
+        "Se borrarán el historial de visitas, las búsquedas recientes de la barra de direcciones, las cookies, la caché y los permisos guardados de los sitios. "
         "Se cerrará tu sesión en los sitios que usan cookies para iniciar sesión. "
         "Los favoritos, el mapa y la sesión no cambian, y las páginas abiertas no se recargan."
     ),
     "clear.note": "Los datos que los propios sitios guardan en el almacenamiento local del navegador no se borran en esta versión.",
     "clear.done_title": "Datos borrados",
-    "clear.done_body": "Se borraron el historial, las cookies, la caché y los permisos guardados.",
+    "clear.done_body": "Se borraron el historial, las búsquedas recientes, las cookies, la caché y los permisos guardados.",
     "clear.failed_title": "No se pudo borrar todo",
     "clear.failed_body": "Falló: {items}. El resto se borró.",
     "clear.cancel": "Cancelar",
     "clear.confirm": "Borrar datos",
     "clear.close": "Cerrar",
     "clear.item.history": "historial",
+    "clear.item.searches": "búsquedas recientes",
     "clear.item.cookies": "cookies",
     "clear.item.cache": "caché",
     "clear.item.permissions": "permisos",
