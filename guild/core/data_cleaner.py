@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 HISTORY = "history"
+SEARCHES = "searches"
 COOKIES = "cookies"
 CACHE = "cache"
 PERMISSIONS = "permissions"
@@ -13,6 +14,7 @@ class DataCleaner:
     def clear(self) -> list[str]:
         steps = (
             (HISTORY, self._clear_history),
+            (SEARCHES, self._clear_searches),
             (COOKIES, self._clear_cookies),
             (CACHE, self._clear_cache),
             (PERMISSIONS, self._clear_permissions),
@@ -28,6 +30,9 @@ class DataCleaner:
     def _clear_history(self) -> None:
         self._storage.clear_visits()
         self._profile.clearAllVisitedLinks()
+
+    def _clear_searches(self) -> None:
+        self._storage.clear_typed()
 
     def _clear_cookies(self) -> None:
         self._profile.cookieStore().deleteAllCookies()
