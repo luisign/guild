@@ -20,10 +20,12 @@ def snap(*pages, active=None):
 def page(page_id, parent_id=None, url="https://a.com", title="A", x=1.0, y=2.0, order=None):
     return SessionPage(page_id, parent_id, url, title, x, y, page_id if order is None else order)
 
-def test_a_new_database_has_the_four_tables_and_schema_version_one(db, tmp_path):
-    assert db.schema_version == 1
+def test_a_new_database_has_all_the_tables_and_schema_version_two(db, tmp_path):
+    assert db.schema_version == 2
     names = {r[0] for r in raw(tmp_path / "guild.db").execute("SELECT name FROM sqlite_master WHERE type='table'")}
-    assert {"visits", "bookmarks", "sessions", "session_pages"} <= names
+    assert {"visits", "bookmarks", "sessions", "session_pages", "typed_inputs"} <= names
+    indexes = {r[0] for r in raw(tmp_path / "guild.db").execute("SELECT name FROM sqlite_master WHERE type='index'")}
+    assert "idx_typed_inputs_typed_at" in indexes
 
 def test_the_database_uses_wal_and_enforces_foreign_keys(db, tmp_path):
     assert db._conn.execute("PRAGMA journal_mode").fetchone()[0] == "wal"
@@ -39,7 +41,9 @@ def test_reopening_keeps_data_and_does_not_migrate_again(tmp_path, monkeypatch):
     first.add_visit("https://a.com", "A")
     first.close()
     calls = []
-    monkeypatch.setattr(storage_module, "MIGRATIONS", (lambda conn: calls.append(1),))
+    monkeypatch.setattr(
+        storage_module, "MIGRATIONS", (lambda conn: calls.append(1), lambda conn: calls.append(2))
+    )
     second = Storage(tmp_path / "g.db")
     assert calls == []
     assert [v.url for v in second.visits()] == ["https://a.com"]
@@ -51,18 +55,18 @@ def test_pending_migrations_run_in_order_and_keep_existing_data(tmp_path, monkey
     first.close()
     order = []
 
-    def to_2(conn):
-        order.append(2)
-        conn.execute("ALTER TABLE visits ADD COLUMN note TEXT NOT NULL DEFAULT ''")
-
     def to_3(conn):
         order.append(3)
+        conn.execute("ALTER TABLE visits ADD COLUMN note TEXT NOT NULL DEFAULT ''")
+
+    def to_4(conn):
+        order.append(4)
         conn.execute("CREATE TABLE extra (id INTEGER PRIMARY KEY)")
 
-    monkeypatch.setattr(storage_module, "MIGRATIONS", (storage_module._migrate_to_1, to_2, to_3))
+    monkeypatch.setattr(storage_module, "MIGRATIONS", storage_module.MIGRATIONS + (to_3, to_4))
     store = Storage(tmp_path / "g.db")
-    assert order == [2, 3]
-    assert store.schema_version == 3
+    assert order == [3, 4]
+    assert store.schema_version == 4
     assert store._conn.execute("SELECT url, note FROM visits").fetchall() == [("https://a.com", "")]
     store.close()
 
@@ -75,11 +79,11 @@ def test_a_failing_migration_leaves_the_database_untouched(tmp_path, monkeypatch
         conn.execute("CREATE TABLE half_done (id INTEGER)")
         raise RuntimeError("falhou")
 
-    monkeypatch.setattr(storage_module, "MIGRATIONS", (storage_module._migrate_to_1, broken))
+    monkeypatch.setattr(storage_module, "MIGRATIONS", storage_module.MIGRATIONS + (broken,))
     with pytest.raises(RuntimeError):
         Storage(tmp_path / "g.db")
     connection = raw(tmp_path / "g.db")
-    assert connection.execute("PRAGMA user_version").fetchone()[0] == 1
+    assert connection.execute("PRAGMA user_version").fetchone()[0] == 2
     assert connection.execute("SELECT name FROM sqlite_master WHERE name='half_done'").fetchone() is None
     assert connection.execute("SELECT COUNT(*) FROM visits").fetchone()[0] == 1
 
@@ -100,7 +104,7 @@ def test_a_database_from_a_newer_guild_is_refused_and_left_alone(tmp_path):
 def test_any_version_above_the_known_ones_is_refused(tmp_path):
     path = tmp_path / "g.db"
     Storage(path).close()
-    for version in (2, 3, 6, 7):
+    for version in (3, 4, 6, 7):
         connection = raw(path)
         connection.execute(f"PRAGMA user_version = {version}")
         connection.commit()
@@ -248,6 +252,7 @@ def test_the_null_storage_has_the_same_methods_and_stores_nothing():
     bookmark = null.add_bookmark("https://a.com", "A")
     assert (bookmark.url, bookmark.title) == ("https://a.com", "A")
     assert null.bookmarks() == [] and not null.is_bookmarked("https://a.com") and null.remove_bookmark("x") is False
+    assert null.add_typed("google.com") is None and null.typed() == [] and null.clear_typed() == 0
     null.clear_session()
     null.close()
 
@@ -295,3 +300,91 @@ def test_updating_a_visit_title_does_not_touch_time_or_address(db):
     db.update_visit_title(visit, "B")
     stored = db.visits()[0]
     assert (stored.url, stored.visited_at, stored.title) == ("https://a.com", 123, "B")
+
+def test_typed_inputs_come_newest_first_and_start_empty(db):
+    assert db.typed() == []
+    db.add_typed("google.com", when=100)
+    db.add_typed("gatos pretos", when=300)
+    db.add_typed("python.org", when=200)
+    assert db.typed() == ["gatos pretos", "python.org", "google.com"]
+
+def test_typing_the_same_text_again_moves_it_to_the_top_without_duplicating(db):
+    db.add_typed("a", when=100)
+    db.add_typed("b", when=100)
+    db.add_typed("a", when=100)
+    assert db.typed() == ["a", "b"]
+    db.add_typed("b", when=50)
+    assert db.typed() == ["a", "b"]
+    assert db._conn.execute("SELECT COUNT(*) FROM typed_inputs").fetchone()[0] == 2
+
+def test_typed_text_is_trimmed_and_empty_text_is_ignored(db):
+    db.add_typed("  gatos  ", when=1)
+    db.add_typed("   ", when=2)
+    db.add_typed("", when=3)
+    assert db.typed() == ["gatos"]
+
+def test_typed_text_keeps_the_exact_case_and_accents_that_were_typed(db):
+    db.add_typed("Notícias", when=1)
+    db.add_typed("noticias", when=2)
+    assert db.typed() == ["noticias", "Notícias"]
+
+def test_only_the_newest_typed_inputs_are_kept(db, monkeypatch):
+    monkeypatch.setattr(storage_module, "MAX_TYPED", 3)
+    for number in range(6):
+        db.add_typed(f"t{number}", when=number)
+    assert db.typed() == ["t5", "t4", "t3"]
+    assert db._conn.execute("SELECT COUNT(*) FROM typed_inputs").fetchone()[0] == 3
+
+def test_the_real_limit_is_a_few_hundred(db):
+    assert 200 <= storage_module.MAX_TYPED <= 500
+    for number in range(storage_module.MAX_TYPED + 20):
+        db.add_typed(f"t{number}", when=number)
+    assert len(db.typed()) == storage_module.MAX_TYPED
+    assert db.typed()[0] == f"t{storage_module.MAX_TYPED + 19}"
+
+def test_clearing_typed_inputs_reports_how_many_and_leaves_everything_else(db):
+    db.add_typed("a", when=1)
+    db.add_typed("b", when=2)
+    db.add_visit("https://a.com", "A")
+    db.add_bookmark("https://a.com", "A")
+    assert db.clear_typed() == 2
+    assert db.clear_typed() == 0
+    assert db.typed() == []
+    assert len(db.visits()) == 1 and len(db.bookmarks()) == 1
+
+def test_clearing_the_history_keeps_the_typed_inputs(db):
+    db.add_typed("a", when=1)
+    db.add_visit("https://a.com", "A")
+    db.clear_visits()
+    assert db.typed() == ["a"]
+
+def test_typed_inputs_survive_reopening(tmp_path):
+    first = Storage(tmp_path / "g.db")
+    first.add_typed("google.com", when=5)
+    first.close()
+    second = Storage(tmp_path / "g.db")
+    assert second.typed() == ["google.com"]
+    second.close()
+
+def test_a_version_one_database_gains_the_typed_table_and_keeps_its_data(tmp_path):
+    path = tmp_path / "g.db"
+    connection = raw(path)
+    storage_module._migrate_to_1(connection)
+    connection.execute("PRAGMA user_version = 1")
+    connection.execute("INSERT INTO visits (title, url, visited_at) VALUES ('A', 'https://a.com', 1)")
+    connection.execute("INSERT INTO bookmarks (title, url, created_at) VALUES ('A', 'https://a.com', 1)")
+    connection.commit()
+    connection.close()
+    store = Storage(path)
+    assert store.schema_version == 2
+    assert [v.url for v in store.visits()] == ["https://a.com"]
+    assert [b.url for b in store.bookmarks()] == ["https://a.com"]
+    assert store.typed() == []
+    store.add_typed("x", when=1)
+    assert store.typed() == ["x"]
+    store.close()
+
+def test_typed_text_with_quotes_and_percent_signs_is_stored_literally(db):
+    db.add_typed("50% 'off' \"x\"; DROP TABLE visits", when=1)
+    assert db.typed() == ["50% 'off' \"x\"; DROP TABLE visits"]
+    assert db.visits() == []
