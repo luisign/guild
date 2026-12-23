@@ -12,6 +12,7 @@ logger = logging.getLogger("guild.storage")
 
 MAIN_SESSION_ID = 1
 MEMORY = ":memory:"
+MAX_TYPED = 300
 
 class SchemaTooNewError(Exception):
     pass
@@ -65,7 +66,17 @@ def _migrate_to_1(conn: sqlite3.Connection) -> None:
     for statement in statements:
         conn.execute(statement)
 
-MIGRATIONS = (_migrate_to_1,)
+def _migrate_to_2(conn: sqlite3.Connection) -> None:
+    conn.execute(
+        """CREATE TABLE typed_inputs (
+            id INTEGER PRIMARY KEY,
+            text TEXT NOT NULL UNIQUE,
+            typed_at INTEGER NOT NULL
+        )"""
+    )
+    conn.execute("CREATE INDEX idx_typed_inputs_typed_at ON typed_inputs (typed_at)")
+
+MIGRATIONS = (_migrate_to_1, _migrate_to_2)
 
 def _escape_like(text: str) -> str:
     return text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
@@ -176,6 +187,30 @@ class Storage:
         sql += " ORDER BY created_at DESC, id DESC"
         return [Bookmark(*row) for row in self._conn.execute(sql, params)]
 
+    def add_typed(self, text: str, when: int | None = None) -> None:
+        text = text.strip()
+        if not text:
+            return
+        stamp = int(time.time() if when is None else when)
+        with self._transaction() as conn:
+            conn.execute("DELETE FROM typed_inputs WHERE text = ?", (text,))
+            conn.execute("INSERT INTO typed_inputs (text, typed_at) VALUES (?, ?)", (text, stamp))
+            conn.execute(
+                "DELETE FROM typed_inputs WHERE id NOT IN "
+                "(SELECT id FROM typed_inputs ORDER BY typed_at DESC, id DESC LIMIT ?)",
+                (MAX_TYPED,),
+            )
+
+    def typed(self) -> list[str]:
+        rows = self._conn.execute(
+            "SELECT text FROM typed_inputs ORDER BY typed_at DESC, id DESC LIMIT ?", (MAX_TYPED,)
+        )
+        return [row[0] for row in rows]
+
+    def clear_typed(self) -> int:
+        with self._transaction() as conn:
+            return conn.execute("DELETE FROM typed_inputs").rowcount
+
     def save_session(self, snapshot: SessionSnapshot) -> None:
         with self._transaction() as conn:
             conn.execute(
@@ -245,6 +280,15 @@ class NullStorage:
 
     def bookmarks(self, query: str = "") -> list[Bookmark]:
         return []
+
+    def add_typed(self, text: str, when: int | None = None) -> None:
+        return None
+
+    def typed(self) -> list[str]:
+        return []
+
+    def clear_typed(self) -> int:
+        return 0
 
     def save_session(self, snapshot: SessionSnapshot) -> None:
         return None
