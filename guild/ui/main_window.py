@@ -26,12 +26,14 @@ from guild.core.downloads import DownloadController
 from guild.core.page_manager import PageManager
 from guild.core.permissions import origin_label, phrase_for
 from guild.core.printing import PrintController
+from guild.core.recent_searches import is_recordable, suggest
 from guild.core.session import SessionSnapshot
 from guild.core.settings import Settings
 from guild.core.storage import NullStorage
 from guild.i18n import tr
 from guild.ui.browser_page import ERROR_CERTIFICATE, ERROR_NETWORK
 from guild.ui import icons, scaling, theme
+from guild.ui.address_suggestions import AddressSuggestions
 from guild.ui.bookmarks_panel import BookmarksPanel
 from guild.ui.clear_data_dialog import ClearDataDialog
 from guild.ui.download_toast import DownloadToast
@@ -69,18 +71,27 @@ def security_badge(state: str) -> tuple[str, str]:
 class AddressBar(QLineEdit):
     restore_requested = Signal()
     focus_changed = Signal(bool)
+    focus_acquired = Signal()
+    step_requested = Signal(int)
 
     def focusInEvent(self, event):
         super().focusInEvent(event)
         self.focus_changed.emit(True)
+        if event.reason() not in (Qt.FocusReason.ActiveWindowFocusReason, Qt.FocusReason.PopupFocusReason):
+            self.focus_acquired.emit()
 
     def focusOutEvent(self, event):
         super().focusOutEvent(event)
         self.focus_changed.emit(False)
 
     def keyPressEvent(self, event):
-        if event.key() == Qt.Key.Key_Escape:
+        key = event.key()
+        if key == Qt.Key.Key_Escape:
             self.restore_requested.emit()
+            event.accept()
+            return
+        if key in (Qt.Key.Key_Up, Qt.Key.Key_Down):
+            self.step_requested.emit(-1 if key == Qt.Key.Key_Up else 1)
             event.accept()
             return
         super().keyPressEvent(event)
@@ -111,6 +122,7 @@ class MainWindow(QMainWindow):
         self._profile = profile
         self._storage = NullStorage() if private or storage is None else storage
         self._bookmarked = False
+        self._address_edited = False
         self._site_fullscreen_node: int | None = None
         self._fullscreen_before_site = False
         self._maximized_before_fullscreen = False
@@ -259,12 +271,14 @@ class MainWindow(QMainWindow):
             self._storage, central, tr("window.private_bookmarks") if self._private else None
         )
         self.find_bar = FindBar(central)
+        self.suggestions = AddressSuggestions(central)
         self.clear_dialog = ClearDataDialog(central)
         self.settings_dialog = SettingsDialog(self.settings, self._private, central)
         self.print_dialog = PrintDialog(central)
         self.permission_popover = PermissionPopover(central)
         self.download_toast = DownloadToast(central)
         self.content.installEventFilter(self)
+        self.address_field.installEventFilter(self)
 
     def _build_menu(self) -> QMenu:
         menu = QMenu(self)
@@ -318,9 +332,13 @@ class MainWindow(QMainWindow):
         return button
 
     def _connect_signals(self) -> None:
-        self.address.returnPressed.connect(lambda: self.navigate(self.address.text()))
-        self.address.restore_requested.connect(self._restore_address_text)
+        self.address.returnPressed.connect(self._on_address_submitted)
+        self.address.restore_requested.connect(self._on_address_escape)
         self.address.focus_changed.connect(self._on_address_focus_changed)
+        self.address.focus_acquired.connect(self._on_address_acquired)
+        self.address.step_requested.connect(self._on_address_step)
+        self.address.textEdited.connect(self._on_address_edited)
+        self.suggestions.chosen.connect(self._submit_address)
 
         self.back_button.clicked.connect(lambda: self.view.back())
         self.forward_button.clicked.connect(lambda: self.view.forward())
@@ -436,6 +454,72 @@ class MainWindow(QMainWindow):
         else:
             self.view.load(QUrl(url))
         self.view.setFocus()
+
+    def _on_address_submitted(self) -> None:
+        chosen = self.suggestions.current_text() if self.suggestions.isVisible() else None
+        self._submit_address(self.address.text() if chosen is None else chosen)
+
+    def _submit_address(self, text: str) -> None:
+        self.suggestions.hide()
+        self._address_edited = False
+        self._record_typed(text)
+        if text != self.address.text():
+            self.address.setText(text)
+        self.navigate(text)
+
+    def _record_typed(self, text: str) -> None:
+        if not is_recordable(text):
+            return
+        url = self._resolve(text)
+        if url is None or url == BLANK_URL:
+            return
+        try:
+            self._storage.add_typed(text)
+        except sqlite3.Error as error:
+            logger.warning("Não foi possível guardar a pesquisa recente: %s", error)
+
+    def _on_address_edited(self, _text: str) -> None:
+        self._address_edited = True
+        self._refresh_suggestions()
+
+    def _on_address_acquired(self) -> None:
+        self._address_edited = False
+        if not self.address.text():
+            self._refresh_suggestions()
+
+    def _on_address_step(self, delta: int) -> None:
+        if self.suggestions.isVisible():
+            self.suggestions.step(delta)
+        elif delta > 0 and (self._address_edited or not self.address.text()):
+            self._refresh_suggestions()
+
+    def _on_address_escape(self) -> None:
+        if self.suggestions.isVisible():
+            self.suggestions.hide()
+            return
+        self._restore_address_text()
+
+    def _refresh_suggestions(self) -> None:
+        try:
+            entries = self._storage.typed()
+        except sqlite3.Error as error:
+            logger.warning("Não foi possível ler as pesquisas recentes: %s", error)
+            entries = []
+        rows = suggest(entries, self.address.text())
+        if not rows:
+            self.suggestions.hide()
+            return
+        self.suggestions.set_entries(rows)
+        self._place_suggestions()
+        self.suggestions.show()
+        self.suggestions.raise_()
+
+    def _place_suggestions(self) -> None:
+        field = self.address_field
+        origin = field.mapTo(self._body, QPoint(0, field.height()))
+        self.suggestions.fit_to(field.width())
+        self.suggestions.move(origin.x() - self.suggestions._pad, origin.y() + 2 - self.suggestions._pad)
+        self.suggestions.raise_()
 
     def _on_start_search(self, node_id: int, text: str) -> None:
         url = self._resolve(text)
@@ -844,6 +928,9 @@ class MainWindow(QMainWindow):
         toast.stackUnder(self.panel_scrim)
 
     def eventFilter(self, watched, event):
+        if watched is self.address_field and event.type() == QEvent.Type.Resize:
+            if self.suggestions.isVisible():
+                self._place_suggestions()
         if watched is self.content and event.type() in (QEvent.Type.Resize, QEvent.Type.Move):
             if self.find_bar.isVisible():
                 self._place_find_bar()
@@ -914,6 +1001,7 @@ class MainWindow(QMainWindow):
         panel.raise_()
 
     def close_panels(self) -> None:
+        self.suggestions.hide()
         for panel in (self.history_panel, self.bookmarks_panel):
             panel.close_panel()
 
@@ -1070,8 +1158,11 @@ class MainWindow(QMainWindow):
         self.address.setPalette(palette)
 
     def _on_address_focus_changed(self, focused: bool) -> None:
+        self._address_edited = False
         if focused:
             self.close_map(focus_page=False)
+        else:
+            self.suggestions.hide()
         self.address_field.setProperty("focused", focused)
         style = self.address_field.style()
         style.unpolish(self.address_field)
