@@ -351,3 +351,57 @@ def test_a_rename_by_qt_reaches_the_row(toast, make_item):
     request.setDownloadFileName("a (1).txt")
     request.downloadFileNameChanged.emit()
     assert toast.rows[0].name.full_text == "a (1).txt"
+
+def test_a_download_has_no_note_and_can_be_cancelled(make_item):
+    item, _ = make_item()
+    assert item.note == ""
+    assert item.cancellable is True
+
+def test_an_active_item_with_a_note_shows_the_note_instead_of_the_progress(make_item):
+    item, _ = make_item()
+    item.note = "Gerando o PDF…"
+    assert status_text(item) == "Gerando o PDF…"
+
+def test_a_finished_item_with_a_note_shows_the_note(make_item):
+    item, request = make_item()
+    item.note = "Enviado para Sala"
+    request.stateChanged.emit(_State.DownloadCompleted)
+    assert status_text(item) == "Enviado para Sala"
+
+def test_a_failed_item_ignores_its_note_and_shows_the_failure(make_item):
+    item, _ = make_item()
+    item.note = "Gerando o PDF…"
+    item._finish(DownloadState.FAILED, "sem espaço")
+    assert status_text(item) != "Gerando o PDF…"
+    assert "sem espaço" in status_text(item)
+
+def test_a_job_that_cannot_be_cancelled_has_no_button_while_it_runs(toast, tmp_path):
+    from guild.core.printing import PrintJob
+
+    job = PrintJob("A.pdf", tmp_path, note=tr("print.pdf_preparing"))
+    toast.add_item(job)
+    toast.show()
+    row = toast.rows[0]
+    assert not row.button.isVisibleTo(toast)
+    assert row.status.full_text == tr("print.pdf_preparing")
+    job.complete(1234)
+    assert row.button.isVisibleTo(toast)
+    assert row.button.toolTip() == tr("download.dismiss_tip")
+
+def test_a_failed_job_can_be_dismissed(toast, tmp_path):
+    from guild.core.printing import PrintJob
+
+    job = PrintJob("A.pdf", tmp_path)
+    toast.add_item(job)
+    toast.show()
+    job.fail("a página foi fechada")
+    row = toast.rows[0]
+    assert row.button.isVisibleTo(toast)
+    row.button.click()
+    assert toast.rows == []
+
+def test_an_ordinary_download_keeps_its_cancel_button(toast, make_item):
+    item, _ = make_item()
+    toast.add_item(item)
+    toast.show()
+    assert toast.rows[0].button.isVisibleTo(toast)
