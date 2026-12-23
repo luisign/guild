@@ -82,19 +82,20 @@ TEXTS = {
     "settings.close": "Fechar",
     "clear.title": "Limpar dados de navegação?",
     "clear.body": (
-        "Serão apagados o histórico de visitas, os cookies, o cache e as permissões salvas dos sites. "
+        "Serão apagados o histórico de visitas, as pesquisas recentes da barra de endereço, os cookies, o cache e as permissões salvas dos sites. "
         "Você será desconectado dos sites que usam cookies para o login. "
         "Favoritos, mapa e sessão não mudam, e as páginas abertas não são recarregadas."
     ),
     "clear.note": "Dados que os próprios sites guardam no armazenamento local do navegador não são apagados nesta versão.",
     "clear.done_title": "Dados apagados",
-    "clear.done_body": "O histórico, os cookies, o cache e as permissões salvas foram apagados.",
+    "clear.done_body": "O histórico, as pesquisas recentes, os cookies, o cache e as permissões salvas foram apagados.",
     "clear.failed_title": "Não foi possível apagar tudo",
     "clear.failed_body": "Falhou: {items}. O restante foi apagado.",
     "clear.cancel": "Cancelar",
     "clear.confirm": "Limpar dados",
     "clear.close": "Fechar",
     "clear.item.history": "histórico",
+    "clear.item.searches": "pesquisas recentes",
     "clear.item.cookies": "cookies",
     "clear.item.cache": "cache",
     "clear.item.permissions": "permissões",
