@@ -5,7 +5,7 @@ import pytest
 pytest.importorskip("PySide6.QtWebEngineWidgets")
 
 from PySide6.QtCore import Qt
-from PySide6.QtTest import QTest
+from PySide6.QtTest import QSignalSpy, QTest
 from guild.ui.main_window import MainWindow
 from tests.helpers import click, element_center, make_page, run_js, serve_directory, show_and_settle, wait_until
 
@@ -447,3 +447,20 @@ def test_blank_child_is_false_for_unknown_or_closed_nodes(window):
     window.manager.close_page(child)
     assert not window.manager.is_blank_child(child)
     assert not window.manager.is_blank_child(9999)
+
+def test_a_page_that_asks_to_print_tells_the_manager_which_one(window):
+    first = window.manager.current_id
+    window.new_page()
+    second = window.manager.current_id
+    spy = QSignalSpy(window.manager.print_requested)
+    window.manager.page_of(first).printRequested.emit()
+    window.manager.page_of(second).printRequested.emit()
+    assert [spy.at(i) for i in range(spy.count())] == [[first], [second]]
+
+def test_a_closed_page_cannot_ask_to_print(window):
+    root = window.manager.current_id
+    child = window.manager.open_page("about:blank", parent_id=root)
+    spy = QSignalSpy(window.manager.print_requested)
+    window.manager.close_page(child)
+    window.manager._on_print_requested(child)
+    assert spy.count() == 0
