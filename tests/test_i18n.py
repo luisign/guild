@@ -277,9 +277,16 @@ def test_applying_an_unknown_language_changes_nothing(app, restore_qt_language):
 def test_every_data_cleaner_item_has_a_name_in_every_language(code):
     from guild.core import data_cleaner
 
-    for item in (data_cleaner.HISTORY, data_cleaner.COOKIES, data_cleaner.CACHE, data_cleaner.PERMISSIONS):
+    items = {
+        data_cleaner.HISTORY,
+        data_cleaner.SEARCHES,
+        data_cleaner.COOKIES,
+        data_cleaner.CACHE,
+        data_cleaner.PERMISSIONS,
+    }
+    for item in items:
         assert f"clear.item.{item}" in CATALOGS[code]
-    assert {data_cleaner.HISTORY, data_cleaner.COOKIES, data_cleaner.CACHE, data_cleaner.PERMISSIONS} == {
+    assert items == {
         key.split(".")[-1] for key in CATALOGS[code] if key.startswith("clear.item.")
     }
 
