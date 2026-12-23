@@ -148,6 +148,8 @@ class DownloadItem(QObject):
         self.received = 0
         self.total = 0
         self.failure = ""
+        self.note = ""
+        self.cancellable = True
         self._request = request
         if request is None:
             self.state = DownloadState.FAILED
