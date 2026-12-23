@@ -20,7 +20,6 @@ DONE_MS = 6000
 CANCELLED_MS = 3000
 FAILED_MS = 10000
 
-
 class ElidedLabel(QLabel):
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -44,6 +43,8 @@ class ElidedLabel(QLabel):
         self.setText(self.fontMetrics().elidedText(self._full, Qt.TextElideMode.ElideMiddle, max(0, self.width())))
 
 def status_text(item: DownloadItem) -> str:
+    if item.note and item.state is not DownloadState.FAILED:
+        return item.note
     if item.state is DownloadState.ACTIVE:
         if item.received <= 0:
             return tr("download.starting")
@@ -112,6 +113,7 @@ class DownloadRow(QWidget):
         self.status.set_full_text(status_text(item))
         self.setToolTip(str(item.path))
         if item.active:
+            self.button.setVisible(item.cancellable)
             self.button.setToolTip(tr("download.cancel_tip"))
             self.bar.setVisible(True)
             if item.progress is None:
@@ -120,6 +122,7 @@ class DownloadRow(QWidget):
                 self.bar.setRange(0, BAR_STEPS)
                 self.bar.setValue(int(item.progress * BAR_STEPS))
         else:
+            self.button.setVisible(True)
             self.button.setToolTip(tr("download.dismiss_tip"))
             self.bar.setVisible(False)
             if not self._timer.isActive():
