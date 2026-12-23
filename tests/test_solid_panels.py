@@ -123,7 +123,7 @@ def window(app, monkeypatch):
 
 @pytest.mark.parametrize(
     "name",
-    ["history_panel", "bookmarks_panel", "settings_dialog", "clear_dialog", "print_dialog", "find_bar", "permission_popover", "download_toast"],
+    ["history_panel", "bookmarks_panel", "settings_dialog", "clear_dialog", "print_dialog", "find_bar", "suggestions", "permission_popover", "download_toast"],
 )
 def test_every_panel_over_the_page_is_solid(window, name):
     assert getattr(window, name)._solid is True
@@ -134,7 +134,7 @@ def test_the_main_bar_keeps_its_glass(window):
 @THEMES
 @pytest.mark.parametrize(
     "name",
-    ["history_panel", "bookmarks_panel", "settings_dialog", "clear_dialog", "print_dialog", "find_bar", "permission_popover", "download_toast"],
+    ["history_panel", "bookmarks_panel", "settings_dialog", "clear_dialog", "print_dialog", "find_bar", "suggestions", "permission_popover", "download_toast"],
 )
 def test_the_real_panels_hide_the_page_behind_them(window, monkeypatch, mode, name):
     theme.apply(mode)
