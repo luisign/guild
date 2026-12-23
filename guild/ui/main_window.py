@@ -25,6 +25,7 @@ from guild.core.data_cleaner import DataCleaner
 from guild.core.downloads import DownloadController
 from guild.core.page_manager import PageManager
 from guild.core.permissions import origin_label, phrase_for
+from guild.core.printing import PrintController
 from guild.core.session import SessionSnapshot
 from guild.core.settings import Settings
 from guild.core.storage import NullStorage
@@ -40,6 +41,7 @@ from guild.ui.list_panel import PanelScrim
 from guild.ui.map_button import MapButton
 from guild.ui.map_view import MapView
 from guild.ui.permission_popover import PermissionPopover
+from guild.ui.print_dialog import PrintDialog
 from guild.ui.settings_dialog import SettingsDialog
 from guild.ui.window_chrome import DragArea, RoundedBody, TopBar, WindowChrome
 from guild.ui.zoom_row import ZoomRow
@@ -259,6 +261,7 @@ class MainWindow(QMainWindow):
         self.find_bar = FindBar(central)
         self.clear_dialog = ClearDataDialog(central)
         self.settings_dialog = SettingsDialog(self.settings, self._private, central)
+        self.print_dialog = PrintDialog(central)
         self.permission_popover = PermissionPopover(central)
         self.download_toast = DownloadToast(central)
         self.content.installEventFilter(self)
@@ -270,6 +273,7 @@ class MainWindow(QMainWindow):
             ("menu.bookmarks", "Ctrl+Shift+O", self._deferred(self.open_bookmarks), False),
             None,
             ("menu.find", "Ctrl+F", self.open_find_bar, False),
+            ("menu.print", "Ctrl+P", self._deferred(self.open_print_dialog), False),
             None,
             "zoom",
             ("menu.fullscreen", "F11", self._deferred(self.toggle_fullscreen), False),
@@ -292,11 +296,14 @@ class MainWindow(QMainWindow):
                 continue
             key, shortcut, slot, disabled_in_private = entry
             action = menu.addAction(f"{tr(key)}\t{shortcut}")
+            if key == "menu.print":
+                self.print_action = action
             if slot is None or (self._private and disabled_in_private):
                 action.setEnabled(False)
             else:
                 action.triggered.connect(slot)
         menu.aboutToShow.connect(self._sync_zoom_row)
+        menu.aboutToShow.connect(self._sync_print_action)
         return menu
 
     def _deferred(self, slot):
@@ -337,6 +344,8 @@ class MainWindow(QMainWindow):
         self.clear_dialog.dismissed.connect(self.close_clear_dialog)
         self.settings_dialog.dismissed.connect(self.close_settings_dialog)
         self.settings_dialog.clear_data_requested.connect(self.open_clear_data_dialog)
+        self.print_dialog.confirmed.connect(self._confirm_print)
+        self.print_dialog.dismissed.connect(self.close_print_dialog)
         for panel in (self.history_panel, self.bookmarks_panel):
             panel.open_requested.connect(self._open_from_panel)
             panel.close_requested.connect(self.dismiss_panels)
@@ -357,10 +366,13 @@ class MainWindow(QMainWindow):
         manager.search_requested.connect(self._on_start_search)
         manager.zoom_changed.connect(lambda *_args: self._update_zoom())
         manager.fullscreen_requested.connect(self._on_fullscreen_requested)
+        manager.print_requested.connect(lambda i: self._if_active(i, self._deferred(self.open_print_dialog)))
         manager.permissions.changed.connect(lambda i: self._if_active(i, self._sync_permission_popover))
         self.downloads = DownloadController(self._profile, manager, self._download_folder, self)
         self.downloads.item_added.connect(self.download_toast.add_item)
         self.download_toast.changed.connect(self._place_download_toast)
+        self.printing = PrintController(self._download_folder, self)
+        self.printing.job_added.connect(self.download_toast.add_item)
 
     def _update_map_dot(self) -> None:
         self.map_button.set_unseen(self.manager.graph.has_unseen)
@@ -375,6 +387,7 @@ class MainWindow(QMainWindow):
             "F5": lambda: self._page_command("reload"),
             "Ctrl+R": lambda: self._page_command("reload"),
             "Ctrl+F": self.open_find_bar,
+            "Ctrl+P": self.open_print_dialog,
             "Alt+Left": lambda: self._page_command("back"),
             "Alt+Right": lambda: self._page_command("forward"),
             "F11": self.toggle_fullscreen,
@@ -443,6 +456,7 @@ class MainWindow(QMainWindow):
         super().closeEvent(event)
         if event.isAccepted():
             self.downloads.cancel_all()
+            self.printing.cancel_all()
             self.closed.emit(self)
 
     def resizeEvent(self, event) -> None:
@@ -500,6 +514,7 @@ class MainWindow(QMainWindow):
         self._end_site_fullscreen()
         self.find_bar.close_bar()
         self.close_panels()
+        self.close_print_dialog()
         self.content.setCurrentWidget(self.map_view)
         self.map_view.open()
         self.map_button.setChecked(True)
@@ -675,7 +690,7 @@ class MainWindow(QMainWindow):
 
     @property
     def visible_dialog(self):
-        for dialog in (self.clear_dialog, self.settings_dialog):
+        for dialog in (self.clear_dialog, self.settings_dialog, self.print_dialog):
             if dialog.isVisible():
                 return dialog
         return None
@@ -686,6 +701,7 @@ class MainWindow(QMainWindow):
         self.find_bar.close_bar()
         self.close_panels()
         self.clear_dialog.hide()
+        self.print_dialog.hide()
         self.panel_scrim.show()
         self._place_settings_dialog()
         self.settings_dialog.show()
@@ -711,12 +727,64 @@ class MainWindow(QMainWindow):
             self.view.setFocus()
         self._sync_permission_popover()
 
+    @property
+    def can_print(self) -> bool:
+        if self.in_map_mode or self.manager.current_id is None:
+            return False
+        url = self.view.url()
+        if url.isEmpty() or url.toString() == BLANK_URL:
+            return False
+        return not self.printing.busy(self.view)
+
+    def _sync_print_action(self) -> None:
+        self.print_action.setEnabled(self.can_print)
+
+    def open_print_dialog(self) -> None:
+        if self.print_dialog.isVisible() or not self.can_print:
+            return
+        self.find_bar.close_bar()
+        self.close_panels()
+        self.clear_dialog.hide()
+        self.settings_dialog.hide()
+        self.print_dialog.prepare(self.view.title() or self.view.url().toString())
+        self.panel_scrim.show()
+        self._place_print_dialog()
+        self.print_dialog.show()
+        self.print_dialog.raise_()
+        self.print_dialog.focus_default()
+        self._sync_permission_popover()
+
+    def _place_print_dialog(self) -> None:
+        dialog = self.print_dialog
+        area = self.content.geometry()
+        self.panel_scrim.setGeometry(self._body.rect())
+        self.panel_scrim.raise_()
+        dialog.fit_to(area.width() - 24 + dialog._pad * 2, area.height() - 32 + dialog._pad * 2)
+        dialog.move(area.center().x() - dialog.width() // 2, area.top() + 24 - dialog._pad)
+        dialog.raise_()
+
+    def _confirm_print(self, options) -> None:
+        view = self.view
+        self.close_print_dialog()
+        self.printing.start(view, options)
+
+    def close_print_dialog(self) -> None:
+        if not self.print_dialog.isVisible():
+            return
+        self.print_dialog.hide()
+        if self.visible_panel is None:
+            self.panel_scrim.hide()
+        if not self.in_map_mode:
+            self.view.setFocus()
+        self._sync_permission_popover()
+
     def open_clear_data_dialog(self) -> None:
         if self._private or self.clear_dialog.isVisible():
             return
         self.find_bar.close_bar()
         self.close_panels()
         self.settings_dialog.hide()
+        self.print_dialog.hide()
         self.clear_dialog.show_confirmation()
         self.panel_scrim.show()
         self._place_clear_dialog()
@@ -756,6 +824,8 @@ class MainWindow(QMainWindow):
             self.close_clear_dialog()
         elif dialog is self.settings_dialog:
             self.close_settings_dialog()
+        elif dialog is self.print_dialog:
+            self.close_print_dialog()
         else:
             self.dismiss_panels()
 
@@ -782,6 +852,8 @@ class MainWindow(QMainWindow):
                 self._place_clear_dialog()
             if self.settings_dialog.isVisible():
                 self._place_settings_dialog()
+            if self.print_dialog.isVisible():
+                self._place_print_dialog()
             if self.permission_popover.isVisible():
                 self._place_permission_popover()
             if self.download_toast.isVisible():
@@ -817,6 +889,7 @@ class MainWindow(QMainWindow):
         self.find_bar.close_bar()
         self.clear_dialog.hide()
         self.settings_dialog.hide()
+        self.print_dialog.hide()
         for other in (self.history_panel, self.bookmarks_panel):
             if other is not panel:
                 other.close_panel()
@@ -919,6 +992,7 @@ class MainWindow(QMainWindow):
         if self._site_fullscreen_node not in (None, node_id):
             self._end_site_fullscreen()
         self.close_panels()
+        self.close_print_dialog()
         if self.find_bar.isVisible():
             if previous_id is not None and previous_id in self.manager.graph:
                 self.manager.page_of(previous_id).findText("")
