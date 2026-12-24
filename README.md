@@ -8,7 +8,7 @@ Every page you open becomes a node on a map, connected to the page it came from.
 
 - Linux with Python 3.10 or newer
 - The system libraries used by Qt WebEngine
-- [PySide6](https://doc.qt.io/qtforpython-6/) 6.12.1 (installed by `requirements.txt`)
+- PySide6 6.12.1 (installed by `requirements.txt`)
 
 ## Running
 
