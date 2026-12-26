@@ -33,6 +33,7 @@ MENU = {
         "Favoritos\tCtrl+Shift+O",
         "Localizar na página\tCtrl+F",
         "Imprimir\tCtrl+P",
+        "Ferramentas de desenvolvedor\tF12",
         "Zoom",
         "Tela cheia\tF11",
         "Nova janela\tCtrl+N",
@@ -45,6 +46,7 @@ MENU = {
         "Bookmarks\tCtrl+Shift+O",
         "Find in page\tCtrl+F",
         "Print\tCtrl+P",
+        "Developer tools\tF12",
         "Zoom",
         "Full screen\tF11",
         "New window\tCtrl+N",
@@ -57,6 +59,7 @@ MENU = {
         "Favoritos\tCtrl+Shift+O",
         "Buscar en la página\tCtrl+F",
         "Imprimir\tCtrl+P",
+        "Herramientas para desarrolladores\tF12",
         "Zoom",
         "Pantalla completa\tF11",
         "Nueva ventana\tCtrl+N",
@@ -289,7 +292,7 @@ def test_the_page_context_menu_follows_the_language(build, code, monkeypatch):
 
     monkeypatch.setattr(type(window.view), "lastContextMenuRequest", lambda self: Request())
     menu = window.view.build_context_menu()
-    keys = ["open_link_page", "open_link_window", "copy_link", "copy", "back", "forward", "reload"]
+    keys = ["open_link_page", "open_link_window", "copy_link", "copy", "back", "forward", "reload", "inspect"]
     assert [action.text() for action in menu.actions() if not action.isSeparator()] == [CATALOGS[code][f"web.{key}"] for key in keys]
 
 @EVERY_LANGUAGE
@@ -314,7 +317,7 @@ def test_the_image_context_menu_follows_the_language(build, code, monkeypatch):
 
     monkeypatch.setattr(type(window.view), "lastContextMenuRequest", lambda self: Request())
     menu = window.view.build_context_menu()
-    keys = ["save_image", "copy_image", "copy_image_address", "open_image_page", "back", "forward", "reload"]
+    keys = ["save_image", "copy_image", "copy_image_address", "open_image_page", "back", "forward", "reload", "inspect"]
     assert [action.text() for action in menu.actions() if not action.isSeparator()] == [CATALOGS[code][f"web.{key}"] for key in keys]
 
 @pytest.fixture
