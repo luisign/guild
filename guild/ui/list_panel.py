@@ -26,6 +26,7 @@ logger = logging.getLogger("guild.panels")
 
 ROW_HEIGHT = 54
 REMOVE_COLUMN = 36
+EDIT_COLUMN = 30
 TEXT_LEFT = 14
 ROW_LIMIT = 200
 SUBTITLE_ROLE = Qt.ItemDataRole.UserRole + 1
@@ -50,10 +51,15 @@ class _RowDelegate(QStyledItemDelegate):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.hovered_row = -1
+        self.edit_enabled = False
 
     @staticmethod
     def remove_rect(row_rect: QRect) -> QRect:
         return QRect(row_rect.right() - REMOVE_COLUMN + 4, row_rect.center().y() - 14, 28, 28)
+
+    @staticmethod
+    def edit_rect(row_rect: QRect) -> QRect:
+        return _RowDelegate.remove_rect(row_rect).translated(-EDIT_COLUMN, 0)
 
     def sizeHint(self, option, index):
         return QSize(option.rect.width(), ROW_HEIGHT)
@@ -81,7 +87,7 @@ class _RowDelegate(QStyledItemDelegate):
         title_font.setWeight(title_font.Weight.Medium)
 
         left = card.left() + TEXT_LEFT - 4
-        right = card.right() - REMOVE_COLUMN
+        right = card.right() - REMOVE_COLUMN - (EDIT_COLUMN if self.edit_enabled else 0)
         meta_width = 0
         if meta:
             painter.setFont(small)
@@ -105,11 +111,16 @@ class _RowDelegate(QStyledItemDelegate):
             target = self.remove_rect(card)
             remove = icons.pixmap("close", theme.PALETTE["text_secondary"], 14)
             painter.drawPixmap(target.center().x() - 7, target.center().y() - 7, remove)
+            if self.edit_enabled:
+                pencil = icons.pixmap("edit", theme.PALETTE["text_secondary"], 14)
+                spot = self.edit_rect(card)
+                painter.drawPixmap(spot.center().x() - 7, spot.center().y() - 7, pencil)
         painter.restore()
 
 class _RowList(QListWidget):
     open_row = Signal(int, bool)
     remove_row = Signal(int)
+    edit_row = Signal(int)
     close_requested = Signal()
     search_requested = Signal()
 
@@ -144,6 +155,10 @@ class _RowList(QListWidget):
         card = self.visualRect(self.model().index(row, 0)).adjusted(4, 2, -4, -2)
         return _RowDelegate.remove_rect(card)
 
+    def edit_zone(self, row: int) -> QRect:
+        card = self.visualRect(self.model().index(row, 0)).adjusted(4, 2, -4, -2)
+        return _RowDelegate.edit_rect(card)
+
     def mousePressEvent(self, event):
         index = self.indexAt(event.position().toPoint())
         if not index.isValid():
@@ -151,6 +166,14 @@ class _RowList(QListWidget):
             return
         row = index.row()
         button = event.button()
+        if (
+            button == Qt.MouseButton.LeftButton
+            and self.delegate.edit_enabled
+            and self.edit_zone(row).contains(event.position().toPoint())
+        ):
+            self.edit_row.emit(row)
+            event.accept()
+            return
         if button == Qt.MouseButton.LeftButton and self.remove_zone(row).contains(event.position().toPoint()):
             self.remove_row.emit(row)
             event.accept()
@@ -176,6 +199,9 @@ class _RowList(QListWidget):
         elif key == Qt.Key.Key_Delete:
             if self.currentRow() >= 0:
                 self.remove_row.emit(self.currentRow())
+        elif key == Qt.Key.Key_F2 and self.delegate.edit_enabled:
+            if self.currentRow() >= 0:
+                self.edit_row.emit(self.currentRow())
         elif key == Qt.Key.Key_Up and self.currentRow() <= 0:
             self.search_requested.emit()
         else:
@@ -267,6 +293,7 @@ class ListPanel(GlassFrame):
         self.list.search_requested.connect(self._focus_search)
         self.list.open_row.connect(self._on_open_row)
         self.list.remove_row.connect(self._on_remove_row)
+        self.list.edit_row.connect(self._on_edit_row)
 
         self.hide()
 
@@ -344,6 +371,13 @@ class ListPanel(GlassFrame):
     def _on_open_row(self, index: int, new_page: bool) -> None:
         if 0 <= index < len(self._rows):
             self.open_requested.emit(self._rows[index].url, new_page)
+
+    def _on_edit_row(self, index: int) -> None:
+        if 0 <= index < len(self._rows):
+            self.edit(self._rows[index])
+
+    def edit(self, row: PanelRow) -> None:
+        return None
 
     def _on_remove_row(self, index: int) -> None:
         if not 0 <= index < len(self._rows):
