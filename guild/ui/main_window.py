@@ -23,11 +23,20 @@ from PySide6.QtWidgets import (
 from guild.core.history_recorder import HistoryRecorder
 from guild.core.data_cleaner import DataCleaner
 from guild.core.downloads import DownloadController
+from guild.core.map_collections import (
+    MAX_COLLECTIONS,
+    CollectionError,
+    CollectionNameTaken,
+    CollectionNotFound,
+    CollectionsFull,
+    name_key,
+)
+from guild.core.map_tracker import MapTracker, Origin
 from guild.core.page_manager import PageManager
 from guild.core.permissions import origin_label, phrase_for
 from guild.core.printing import PrintController
 from guild.core.recent_searches import is_recordable, suggest
-from guild.core.session import SessionSnapshot
+from guild.core.session import SessionSnapshot, snapshot_of
 from guild.core.settings import Settings
 from guild.core.storage import NullStorage
 from guild.i18n import tr
@@ -36,11 +45,15 @@ from guild.ui import icons, scaling, theme
 from guild.ui.address_suggestions import AddressSuggestions
 from guild.ui.bookmarks_panel import BookmarksPanel
 from guild.ui.clear_data_dialog import ClearDataDialog
+from guild.ui.collection_name_dialog import CollectionNameDialog
+from guild.ui.collections_menu import CollectionsMenu
+from guild.ui.collections_panel import CollectionsPanel
 from guild.ui.download_toast import DownloadToast
 from guild.ui.find_bar import FindBar
 from guild.ui.history_panel import HistoryPanel
 from guild.ui.list_panel import PanelScrim
 from guild.ui.map_button import MapButton
+from guild.ui.map_choice_dialog import MapChoiceDialog
 from guild.ui.map_view import MapView
 from guild.ui.permission_popover import PermissionPopover
 from guild.ui.print_dialog import PrintDialog
@@ -126,12 +139,17 @@ class MainWindow(QMainWindow):
         self._site_fullscreen_node: int | None = None
         self._fullscreen_before_site = False
         self._maximized_before_fullscreen = False
+        self._collections: list = []
+        self._pending_open = None
+        self._name_mode = "save"
+        self._name_target: int | None = None
 
         self.setWindowFlag(Qt.WindowType.FramelessWindowHint, True)
         self.setWindowTitle(self._base_title())
         self.resize(round(DEFAULT_WIDTH / scaling.active()), round(DEFAULT_HEIGHT / scaling.active()))
 
         self.manager = PageManager(profile, self)
+        self.map_tracker = MapTracker(self.manager, self)
         self._build_ui()
         self._connect_signals()
         self._install_shortcuts()
@@ -270,6 +288,11 @@ class MainWindow(QMainWindow):
         self.bookmarks_panel = BookmarksPanel(
             self._storage, central, tr("window.private_bookmarks") if self._private else None
         )
+        self.collections_panel = CollectionsPanel(self._storage, central)
+        self._panels = (self.history_panel, self.bookmarks_panel, self.collections_panel)
+        self.collections_menu = CollectionsMenu(central)
+        self.name_dialog = CollectionNameDialog(central)
+        self.choice_dialog = MapChoiceDialog(central)
         self.find_bar = FindBar(central)
         self.suggestions = AddressSuggestions(central)
         self.clear_dialog = ClearDataDialog(central)
@@ -369,6 +392,20 @@ class MainWindow(QMainWindow):
             panel.close_requested.connect(self.dismiss_panels)
             panel.closed.connect(self._on_panel_closed)
         self.bookmarks_panel.removed.connect(self._update_star)
+        self.collections_panel.collection_chosen.connect(self.open_collection)
+        self.collections_panel.rename_requested.connect(self.rename_collection)
+        self.collections_panel.close_requested.connect(self.dismiss_panels)
+        self.collections_panel.closed.connect(self._on_panel_closed)
+        self.collections_panel.removed.connect(self._on_collection_removed)
+        self.collections_menu.save_requested.connect(self.save_map)
+        self.collections_menu.save_as_requested.connect(self.save_map_as)
+        self.collections_menu.collections_requested.connect(self.open_collections)
+        self.name_dialog.confirmed.connect(self._on_name_confirmed)
+        self.name_dialog.dismissed.connect(self.close_name_dialog)
+        self.choice_dialog.save_requested.connect(self._on_choice_save)
+        self.choice_dialog.discard_requested.connect(self._on_choice_discard)
+        self.choice_dialog.dismissed.connect(self.close_choice_dialog)
+        self.map_tracker.changed.connect(self._sync_collections_menu)
         self.permission_popover.decided.connect(self._answer_permission)
 
         manager = self.manager
@@ -603,12 +640,16 @@ class MainWindow(QMainWindow):
         self.map_view.open()
         self.map_button.setChecked(True)
         self._update_nav_buttons()
+        self._reload_collections()
+        self._sync_collections_menu()
         self._sync_permission_popover()
 
     def close_map(self, focus_page: bool = True) -> None:
         if not self.in_map_mode:
             return
+        self.manager.load_pending(self.manager.current_id)
         self.content.setCurrentWidget(self.manager.stack)
+        self._sync_collections_menu()
         self.map_button.setChecked(False)
         self._update_nav_buttons()
         self._sync_permission_popover()
@@ -774,7 +815,13 @@ class MainWindow(QMainWindow):
 
     @property
     def visible_dialog(self):
-        for dialog in (self.clear_dialog, self.settings_dialog, self.print_dialog):
+        for dialog in (
+            self.clear_dialog,
+            self.settings_dialog,
+            self.print_dialog,
+            self.name_dialog,
+            self.choice_dialog,
+        ):
             if dialog.isVisible():
                 return dialog
         return None
@@ -786,6 +833,7 @@ class MainWindow(QMainWindow):
         self.close_panels()
         self.clear_dialog.hide()
         self.print_dialog.hide()
+        self._hide_collection_dialogs()
         self.panel_scrim.show()
         self._place_settings_dialog()
         self.settings_dialog.show()
@@ -830,6 +878,7 @@ class MainWindow(QMainWindow):
         self.close_panels()
         self.clear_dialog.hide()
         self.settings_dialog.hide()
+        self._hide_collection_dialogs()
         self.print_dialog.prepare(self.view.title() or self.view.url().toString())
         self.panel_scrim.show()
         self._place_print_dialog()
@@ -869,6 +918,7 @@ class MainWindow(QMainWindow):
         self.close_panels()
         self.settings_dialog.hide()
         self.print_dialog.hide()
+        self._hide_collection_dialogs()
         self.clear_dialog.show_confirmation()
         self.panel_scrim.show()
         self._place_clear_dialog()
@@ -910,8 +960,305 @@ class MainWindow(QMainWindow):
             self.close_settings_dialog()
         elif dialog is self.print_dialog:
             self.close_print_dialog()
+        elif dialog is self.name_dialog:
+            self.close_name_dialog()
+        elif dialog is self.choice_dialog:
+            self.close_choice_dialog()
         else:
             self.dismiss_panels()
+
+    def _can_save(self) -> bool:
+        return not self._private and self._storage.persistent
+
+    def _find_collection(self, collection_id: int):
+        return next((c for c in self._collections if c.id == collection_id), None)
+
+    def _taken_keys(self, excluded_id: int | None) -> set[str]:
+        return {name_key(c.name) for c in self._collections if c.id != excluded_id}
+
+    def _reload_collections(self) -> None:
+        if not self._can_save():
+            self._collections = []
+            return
+        try:
+            found = self._storage.collections()
+        except sqlite3.Error as error:
+            logger.warning("Não foi possível ler as coleções: %s", error)
+            return
+        self._collections = found
+        origin = self.map_tracker.origin
+        if origin is None:
+            return
+        match = self._find_collection(origin.id)
+        if match is None:
+            self.map_tracker.forget_origin()
+        else:
+            self.map_tracker.rename_origin(match.name)
+
+    def _sync_collections_menu(self) -> None:
+        if self._private or not self.in_map_mode:
+            self.collections_menu.hide()
+            return
+        origin = self.map_tracker.origin
+        self.collections_menu.show_state(
+            None if origin is None else origin.name,
+            self.map_tracker.unsaved,
+            len(self._collections),
+            self._storage.persistent,
+        )
+        self._place_collections_menu()
+        self.collections_menu.show()
+        self.collections_menu.stackUnder(self.panel_scrim)
+
+    def _place_collections_menu(self) -> None:
+        area = self.content.geometry()
+        menu = self.collections_menu
+        menu.move(area.left() + 10 - menu._pad, area.top() + 10 - menu._pad)
+
+    def _hide_collection_dialogs(self) -> None:
+        self._pending_open = None
+        self.name_dialog.hide()
+        self.choice_dialog.hide()
+
+    def _place_card(self, dialog) -> None:
+        area = self.content.geometry()
+        self.panel_scrim.setGeometry(self._body.rect())
+        self.panel_scrim.raise_()
+        dialog.fit_to(area.width() - 24 + dialog._pad * 2)
+        dialog.move(area.center().x() - dialog.width() // 2, area.top() + 24 - dialog._pad)
+        dialog.raise_()
+
+    def _show_card(self, dialog) -> None:
+        self.find_bar.close_bar()
+        self.close_panels()
+        for other in (self.clear_dialog, self.settings_dialog, self.print_dialog, self.name_dialog, self.choice_dialog):
+            if other is not dialog:
+                other.hide()
+        self.panel_scrim.show()
+        self._place_card(dialog)
+        dialog.show()
+        dialog.raise_()
+        dialog.focus_default()
+        self._sync_permission_popover()
+
+    def _hide_card(self, dialog) -> None:
+        if not dialog.isVisible():
+            return
+        dialog.hide()
+        if self.visible_panel is None and self.visible_dialog is None:
+            self.panel_scrim.hide()
+        if self.in_map_mode:
+            self.map_view.setFocus()
+        else:
+            self.view.setFocus()
+        self._sync_permission_popover()
+
+    def _show_notice(self, prefix: str) -> None:
+        self.choice_dialog.show_notice(tr(f"{prefix}.title"), tr(f"{prefix}.body", limit=MAX_COLLECTIONS))
+        self._show_card(self.choice_dialog)
+
+    def open_collections(self) -> None:
+        if self._private:
+            return
+        self._reload_collections()
+        self._open_panel(self.collections_panel)
+
+    def _ask_name(self, mode: str, target: int | None, initial: str) -> None:
+        self._name_mode = mode
+        self._name_target = target
+        if mode == "rename":
+            title, confirm = tr("collections.rename.title"), tr("collections.rename.confirm")
+        else:
+            title, confirm = tr("collections.name.save_title"), tr("collections.name.save_confirm")
+        self.name_dialog.prepare(title, confirm, initial, self._taken_keys(target))
+        self._show_card(self.name_dialog)
+
+    def save_map(self) -> None:
+        if not self._can_save():
+            return
+        if self.map_tracker.origin is None:
+            self.save_map_as()
+            return
+        outcome = self._update_origin()
+        if outcome == "gone":
+            self.save_map_as()
+        elif outcome == "failed":
+            self._show_notice("collections.failed")
+
+    def save_map_as(self) -> None:
+        if not self._can_save():
+            return
+        self._reload_collections()
+        if len(self._collections) >= MAX_COLLECTIONS:
+            self._pending_open = None
+            self._show_notice("collections.full")
+            return
+        self._ask_name("save", None, "")
+
+    def _update_origin(self) -> str:
+        origin = self.map_tracker.origin
+        try:
+            saved = self._storage.update_collection(origin.id, snapshot_of(self.manager.graph))
+        except CollectionNotFound:
+            self.map_tracker.forget_origin()
+            return "gone"
+        except (CollectionError, sqlite3.Error, ValueError) as error:
+            logger.warning("Não foi possível salvar o mapa: %s", error)
+            return "failed"
+        self._reload_collections()
+        self.map_tracker.mark_saved(Origin(saved.id, saved.name))
+        self._sync_collections_menu()
+        return "saved"
+
+    def _on_name_confirmed(self, name: str) -> None:
+        if self._name_mode == "rename":
+            self._finish_rename(name)
+        else:
+            self._finish_save(name)
+
+    def _finish_save(self, name: str) -> None:
+        try:
+            saved = self._storage.save_collection(name, snapshot_of(self.manager.graph))
+        except CollectionNameTaken:
+            self._reload_collections()
+            self.name_dialog.show_error(tr("collections.error.taken"))
+            return
+        except CollectionsFull:
+            self._pending_open = None
+            self._reload_collections()
+            self._show_notice("collections.full")
+            return
+        except (CollectionError, sqlite3.Error, ValueError) as error:
+            logger.warning("Não foi possível salvar o mapa: %s", error)
+            self.name_dialog.show_error(tr("collections.error.failed"))
+            return
+        pending, self._pending_open = self._pending_open, None
+        self._hide_card(self.name_dialog)
+        self._reload_collections()
+        self.map_tracker.mark_saved(Origin(saved.id, saved.name))
+        self._sync_collections_menu()
+        if pending is not None:
+            self._replace_map(pending)
+
+    def rename_collection(self, collection_id: int) -> None:
+        if not self._can_save():
+            return
+        self._reload_collections()
+        target = self._find_collection(collection_id)
+        if target is None:
+            self.open_collections()
+            return
+        self._ask_name("rename", collection_id, target.name)
+
+    def _finish_rename(self, name: str) -> None:
+        try:
+            self._storage.rename_collection(self._name_target, name)
+        except CollectionNameTaken:
+            self._reload_collections()
+            self.name_dialog.show_error(tr("collections.error.taken"))
+            return
+        except CollectionNotFound:
+            pass
+        except (CollectionError, sqlite3.Error) as error:
+            logger.warning("Não foi possível renomear a coleção: %s", error)
+            self.name_dialog.show_error(tr("collections.error.failed"))
+            return
+        self._hide_card(self.name_dialog)
+        self._reload_collections()
+        self.open_collections()
+
+    def close_name_dialog(self) -> None:
+        if not self.name_dialog.isVisible():
+            return
+        mode = self._name_mode
+        self._pending_open = None
+        self._hide_card(self.name_dialog)
+        if mode == "rename":
+            self.open_collections()
+
+    def open_collection(self, collection_id: int) -> None:
+        if not self._can_save():
+            return
+        self._reload_collections()
+        target = self._find_collection(collection_id)
+        if target is None:
+            self.collections_panel.refresh()
+            return
+        origin = self.map_tracker.origin
+        if not self.map_tracker.unsaved:
+            if origin is not None and origin.id == target.id:
+                self.dismiss_panels()
+            else:
+                self._replace_map(target)
+            return
+        self._pending_open = target
+        if origin is None:
+            body = tr("collections.ask.body_new", name=target.name)
+            save_text = tr("collections.save_map")
+        else:
+            body = tr("collections.ask.body_changed", current=origin.name, name=target.name)
+            save_text = tr("collections.save_changes")
+        self.choice_dialog.show_ask(tr("collections.ask.title"), body, save_text)
+        self._show_card(self.choice_dialog)
+
+    def _on_choice_save(self) -> None:
+        target = self._pending_open
+        if target is None:
+            return
+        if self.map_tracker.origin is not None:
+            outcome = self._update_origin()
+            if outcome == "saved":
+                self._pending_open = None
+                self._hide_card(self.choice_dialog)
+                self._replace_map(target)
+                return
+            if outcome == "failed":
+                self._pending_open = None
+                self._show_notice("collections.failed")
+                return
+        self._reload_collections()
+        if len(self._collections) >= MAX_COLLECTIONS:
+            self._pending_open = None
+            self._show_notice("collections.full")
+            return
+        self._ask_name("save", None, "")
+
+    def _on_choice_discard(self) -> None:
+        target, self._pending_open = self._pending_open, None
+        self._hide_card(self.choice_dialog)
+        if target is not None:
+            self._replace_map(target)
+
+    def close_choice_dialog(self) -> None:
+        if not self.choice_dialog.isVisible():
+            return
+        self._pending_open = None
+        self._hide_card(self.choice_dialog)
+
+    def _replace_map(self, target) -> None:
+        try:
+            snapshot = self._storage.load_collection(target.id)
+        except sqlite3.Error as error:
+            logger.warning("Não foi possível ler a coleção: %s", error)
+            snapshot = None
+        self.close_panels()
+        if snapshot is None:
+            self._reload_collections()
+            self._show_notice("collections.open_failed")
+            return
+        self._end_site_fullscreen()
+        self.manager.replace(snapshot)
+        self.map_tracker.mark_opened(Origin(target.id, target.name))
+        if self.in_map_mode:
+            self.map_view.open()
+        else:
+            self.manager.load_pending(self.manager.current_id)
+        self._reload_collections()
+        self._sync_collections_menu()
+
+    def _on_collection_removed(self) -> None:
+        self._reload_collections()
+        self._sync_collections_menu()
 
     def _place_find_bar(self) -> None:
         self.find_bar.adjustSize()
@@ -941,6 +1288,12 @@ class MainWindow(QMainWindow):
                 self._place_settings_dialog()
             if self.print_dialog.isVisible():
                 self._place_print_dialog()
+            if self.collections_menu.isVisible():
+                self._place_collections_menu()
+            if self.name_dialog.isVisible():
+                self._place_card(self.name_dialog)
+            if self.choice_dialog.isVisible():
+                self._place_card(self.choice_dialog)
             if self.permission_popover.isVisible():
                 self._place_permission_popover()
             if self.download_toast.isVisible():
@@ -949,7 +1302,7 @@ class MainWindow(QMainWindow):
 
     @property
     def visible_panel(self):
-        for panel in (self.history_panel, self.bookmarks_panel):
+        for panel in self._panels:
             if panel.isVisible():
                 return panel
         return None
@@ -977,7 +1330,8 @@ class MainWindow(QMainWindow):
         self.clear_dialog.hide()
         self.settings_dialog.hide()
         self.print_dialog.hide()
-        for other in (self.history_panel, self.bookmarks_panel):
+        self._hide_collection_dialogs()
+        for other in self._panels:
             if other is not panel:
                 other.close_panel()
         self.panel_scrim.setGeometry(self._body.rect())
@@ -1002,7 +1356,7 @@ class MainWindow(QMainWindow):
 
     def close_panels(self) -> None:
         self.suggestions.hide()
-        for panel in (self.history_panel, self.bookmarks_panel):
+        for panel in self._panels:
             panel.close_panel()
 
     def dismiss_panels(self) -> None:
