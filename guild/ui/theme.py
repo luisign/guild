@@ -322,6 +322,44 @@ QFrame#ClearDataDialog QPushButton#ClearDataConfirm:disabled, QFrame#PrintDialog
     background: {blend(p['accent'], 0.5, p['surface'])}; border: 1px solid {blend(p['accent'], 0.5, p['surface'])};
 }}
 
+QFrame#CollectionsMenu QLabel#CollectionsMenuName {{ font-size: 13px; font-weight: 600; padding: 2px 6px 0 6px; }}
+QFrame#CollectionsMenu QLabel#CollectionsMenuStatus {{ color: {p['accent']}; font-size: 12px; padding: 0 6px 2px 6px; }}
+QFrame#CollectionsMenu QPushButton {{
+    background: transparent; color: {p['text_secondary']}; border: none; border-radius: 8px;
+    padding: 6px 8px; font-size: 13px; text-align: left;
+}}
+QFrame#CollectionsMenu QPushButton:hover {{ background: {hover}; color: {p['text']}; }}
+QFrame#CollectionsMenu QPushButton:pressed {{ background: {pressed}; }}
+QFrame#CollectionsMenu QPushButton:disabled {{ color: {p['icon_disabled']}; background: transparent; }}
+
+QFrame#CollectionNameDialog QLabel#CollectionTitle, QFrame#MapChoiceDialog QLabel#CollectionTitle {{ font-size: 15px; font-weight: 700; }}
+QFrame#MapChoiceDialog QLabel#CollectionBody {{ font-size: 13px; }}
+QFrame#CollectionNameDialog QLabel#CollectionError {{ color: {p['error']}; font-size: 12px; }}
+QFrame#CollectionNameDialog QLineEdit#CollectionName {{
+    background: {p['surface']}; border: 1px solid {p['border']}; border-radius: 8px; padding: 6px 9px;
+    selection-background-color: {p['accent']}; selection-color: {p['surface']};
+}}
+QFrame#CollectionNameDialog QLineEdit#CollectionName:focus {{ border: 1px solid {p['accent']}; }}
+QFrame#CollectionNameDialog QPushButton, QFrame#MapChoiceDialog QPushButton {{
+    background: {p['surface']}; color: {p['text']}; border: 1px solid {p['border_strong']}; border-radius: 8px;
+    padding: 6px 14px; font-weight: 600;
+}}
+QFrame#CollectionNameDialog QPushButton:hover, QFrame#MapChoiceDialog QPushButton:hover {{ background: {hover}; }}
+QFrame#CollectionNameDialog QPushButton:pressed, QFrame#MapChoiceDialog QPushButton:pressed {{ background: {pressed}; }}
+QFrame#CollectionNameDialog QPushButton:focus, QFrame#MapChoiceDialog QPushButton:focus {{ border: 1px solid {p['accent']}; }}
+QFrame#CollectionNameDialog QPushButton#CollectionConfirm, QFrame#MapChoiceDialog QPushButton#CollectionConfirm {{
+    background: {p['accent']}; color: {p['surface']}; border: 1px solid {p['accent']};
+}}
+QFrame#CollectionNameDialog QPushButton#CollectionConfirm:hover, QFrame#MapChoiceDialog QPushButton#CollectionConfirm:hover {{
+    background: {blend(p['accent'], 0.85, p['surface'])};
+}}
+QFrame#CollectionNameDialog QPushButton#CollectionConfirm:pressed, QFrame#MapChoiceDialog QPushButton#CollectionConfirm:pressed {{
+    background: {blend(p['accent'], 0.7, '#000000')};
+}}
+QFrame#CollectionNameDialog QPushButton#CollectionConfirm:disabled, QFrame#MapChoiceDialog QPushButton#CollectionConfirm:disabled {{
+    background: {blend(p['accent'], 0.5, p['surface'])}; border: 1px solid {blend(p['accent'], 0.5, p['surface'])};
+}}
+
 QFrame#DownloadToast QLabel#DownloadName {{ font-size: 13px; font-weight: 600; }}
 QFrame#DownloadToast QLabel#DownloadStatus {{ color: {p['text_secondary']}; font-size: 12px; }}
 QFrame#DownloadToast QLabel#DownloadStatus[state="failed"] {{ color: {p['error']}; }}
