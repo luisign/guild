@@ -83,6 +83,10 @@ class NavigationGraph:
         return None if self._active_id is None else self._nodes[self._active_id]
 
     @property
+    def next_id(self) -> int:
+        return self._next_id
+
+    @property
     def recent_ids(self) -> list[int]:
         return list(self._recent)
 
@@ -125,6 +129,11 @@ class NavigationGraph:
             node.unseen = True
             self._recent.append(node.id)
         return node
+
+    def reset(self) -> None:
+        self._nodes = {}
+        self._recent = []
+        self._active_id = None
 
     def restore(self, pages, active_id: int) -> list[PageNode]:
         if self._nodes:
