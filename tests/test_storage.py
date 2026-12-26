@@ -20,10 +20,10 @@ def snap(*pages, active=None):
 def page(page_id, parent_id=None, url="https://a.com", title="A", x=1.0, y=2.0, order=None):
     return SessionPage(page_id, parent_id, url, title, x, y, page_id if order is None else order)
 
-def test_a_new_database_has_all_the_tables_and_schema_version_two(db, tmp_path):
-    assert db.schema_version == 2
+def test_a_new_database_has_all_the_tables_and_schema_version_three(db, tmp_path):
+    assert db.schema_version == 3
     names = {r[0] for r in raw(tmp_path / "guild.db").execute("SELECT name FROM sqlite_master WHERE type='table'")}
-    assert {"visits", "bookmarks", "sessions", "session_pages", "typed_inputs"} <= names
+    assert {"visits", "bookmarks", "sessions", "session_pages", "typed_inputs", "collections", "collection_pages"} <= names
     indexes = {r[0] for r in raw(tmp_path / "guild.db").execute("SELECT name FROM sqlite_master WHERE type='index'")}
     assert "idx_typed_inputs_typed_at" in indexes
 
@@ -42,7 +42,9 @@ def test_reopening_keeps_data_and_does_not_migrate_again(tmp_path, monkeypatch):
     first.close()
     calls = []
     monkeypatch.setattr(
-        storage_module, "MIGRATIONS", (lambda conn: calls.append(1), lambda conn: calls.append(2))
+        storage_module,
+        "MIGRATIONS",
+        (lambda conn: calls.append(1), lambda conn: calls.append(2), lambda conn: calls.append(3)),
     )
     second = Storage(tmp_path / "g.db")
     assert calls == []
@@ -55,18 +57,18 @@ def test_pending_migrations_run_in_order_and_keep_existing_data(tmp_path, monkey
     first.close()
     order = []
 
-    def to_3(conn):
-        order.append(3)
-        conn.execute("ALTER TABLE visits ADD COLUMN note TEXT NOT NULL DEFAULT ''")
-
     def to_4(conn):
         order.append(4)
+        conn.execute("ALTER TABLE visits ADD COLUMN note TEXT NOT NULL DEFAULT ''")
+
+    def to_5(conn):
+        order.append(5)
         conn.execute("CREATE TABLE extra (id INTEGER PRIMARY KEY)")
 
-    monkeypatch.setattr(storage_module, "MIGRATIONS", storage_module.MIGRATIONS + (to_3, to_4))
+    monkeypatch.setattr(storage_module, "MIGRATIONS", storage_module.MIGRATIONS + (to_4, to_5))
     store = Storage(tmp_path / "g.db")
-    assert order == [3, 4]
-    assert store.schema_version == 4
+    assert order == [4, 5]
+    assert store.schema_version == 5
     assert store._conn.execute("SELECT url, note FROM visits").fetchall() == [("https://a.com", "")]
     store.close()
 
@@ -83,7 +85,7 @@ def test_a_failing_migration_leaves_the_database_untouched(tmp_path, monkeypatch
     with pytest.raises(RuntimeError):
         Storage(tmp_path / "g.db")
     connection = raw(tmp_path / "g.db")
-    assert connection.execute("PRAGMA user_version").fetchone()[0] == 2
+    assert connection.execute("PRAGMA user_version").fetchone()[0] == 3
     assert connection.execute("SELECT name FROM sqlite_master WHERE name='half_done'").fetchone() is None
     assert connection.execute("SELECT COUNT(*) FROM visits").fetchone()[0] == 1
 
@@ -104,7 +106,7 @@ def test_a_database_from_a_newer_guild_is_refused_and_left_alone(tmp_path):
 def test_any_version_above_the_known_ones_is_refused(tmp_path):
     path = tmp_path / "g.db"
     Storage(path).close()
-    for version in (3, 4, 6, 7):
+    for version in (4, 5, 6, 7):
         connection = raw(path)
         connection.execute(f"PRAGMA user_version = {version}")
         connection.commit()
@@ -366,7 +368,7 @@ def test_typed_inputs_survive_reopening(tmp_path):
     assert second.typed() == ["google.com"]
     second.close()
 
-def test_a_version_one_database_gains_the_typed_table_and_keeps_its_data(tmp_path):
+def test_a_version_one_database_gains_the_newer_tables_and_keeps_its_data(tmp_path):
     path = tmp_path / "g.db"
     connection = raw(path)
     storage_module._migrate_to_1(connection)
@@ -376,12 +378,30 @@ def test_a_version_one_database_gains_the_typed_table_and_keeps_its_data(tmp_pat
     connection.commit()
     connection.close()
     store = Storage(path)
-    assert store.schema_version == 2
+    assert store.schema_version == 3
     assert [v.url for v in store.visits()] == ["https://a.com"]
     assert [b.url for b in store.bookmarks()] == ["https://a.com"]
     assert store.typed() == []
     store.add_typed("x", when=1)
     assert store.typed() == ["x"]
+    assert store.collections() == []
+    store.save_collection("A", snap(page(1)), when=1)
+    assert [c.name for c in store.collections()] == ["A"]
+    store.close()
+
+def test_a_version_two_database_gains_the_collection_tables_and_keeps_its_data(tmp_path):
+    path = tmp_path / "g.db"
+    connection = raw(path)
+    storage_module._migrate_to_1(connection)
+    storage_module._migrate_to_2(connection)
+    connection.execute("PRAGMA user_version = 2")
+    connection.execute("INSERT INTO typed_inputs (text, typed_at) VALUES ('x', 1)")
+    connection.commit()
+    connection.close()
+    store = Storage(path)
+    assert store.schema_version == 3
+    assert store.typed() == ["x"]
+    assert store.collections() == []
     store.close()
 
 def test_typed_text_with_quotes_and_percent_signs_is_stored_literally(db):
