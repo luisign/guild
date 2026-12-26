@@ -8,7 +8,7 @@ from PySide6.QtWebEngineWidgets import QWebEngineView
 from PySide6.QtWidgets import QStackedWidget
 from guild.core.navigation_graph import NavigationGraph
 from guild.core.permissions import PermissionQueue
-from guild.core.session import SessionSnapshot
+from guild.core.session import SessionPage, SessionSnapshot
 from guild.ui.browser_page import BrowserPage
 from guild.ui.web_view import GuildWebView
 from guild.utils.constants import BLANK_URL
@@ -129,7 +129,7 @@ class PageManager(QObject):
         url, entry.restored_url = entry.restored_url, None
         return url
 
-    def restore(self, snapshot: SessionSnapshot) -> bool:
+    def restore(self, snapshot: SessionSnapshot, load_active: bool = True) -> bool:
         if self._entries or not snapshot.pages or snapshot.active_id is None:
             return False
         nodes = self.graph.restore(snapshot.pages, snapshot.active_id)
@@ -138,8 +138,46 @@ class PageManager(QObject):
             entry.pending_url = node.url
         for node in nodes:
             self.page_opened.emit(node.id)
-        self._show_active(None)
+        self._show_active(None, load=load_active)
         return True
+
+    def replace(self, snapshot: SessionSnapshot) -> bool:
+        if not snapshot.pages or snapshot.active_id is None:
+            return False
+        offset = self.graph.next_id - min(page.page_id for page in snapshot.pages)
+        pages = tuple(
+            SessionPage(
+                page.page_id + offset,
+                None if page.parent_id is None else page.parent_id + offset,
+                page.url,
+                page.title,
+                page.x,
+                page.y,
+                page.order + offset,
+            )
+            for page in snapshot.pages
+        )
+        self._discard_all()
+        return self.restore(SessionSnapshot(pages, snapshot.active_id + offset), load_active=False)
+
+    def _discard_all(self) -> None:
+        entries, self._entries = self._entries, {}
+        self.graph.reset()
+        for node_id, entry in entries.items():
+            self.permissions.drop(node_id)
+            self.stack.removeWidget(entry.view)
+            entry.view.deleteLater()
+        for node_id in entries:
+            self.page_closed.emit(node_id)
+        self.unseen_changed.emit()
+
+    def load_pending(self, node_id: int | None) -> None:
+        entry = self._entries.get(node_id)
+        if entry is None or entry.pending_url is None:
+            return
+        url, entry.pending_url = entry.pending_url, None
+        entry.restored_url = url
+        self._load(entry, url)
 
     def activate(self, node_id: int) -> None:
         had_unseen = self.graph.has_unseen
@@ -176,15 +214,13 @@ class PageManager(QObject):
             self._show_active(None)
         self.unseen_changed.emit()
 
-    def _show_active(self, previous: int | None) -> None:
+    def _show_active(self, previous: int | None, load: bool = True) -> None:
         active = self.graph.active_id
         if active is None or active == previous:
             return
         entry = self._entries[active]
-        if entry.pending_url is not None:
-            url, entry.pending_url = entry.pending_url, None
-            entry.restored_url = url
-            self._load(entry, url)
+        if load:
+            self.load_pending(active)
         self.stack.setCurrentWidget(entry.view)
         self.active_changed.emit(active, previous)
 
