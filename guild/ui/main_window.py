@@ -48,6 +48,9 @@ from guild.ui.clear_data_dialog import ClearDataDialog
 from guild.ui.collection_name_dialog import CollectionNameDialog
 from guild.ui.collections_menu import CollectionsMenu
 from guild.ui.collections_panel import CollectionsPanel
+from guild.ui.devtools_panel import DEFAULT_WIDTH as DEVTOOLS_DEFAULT_WIDTH
+from guild.ui.devtools_panel import MIN_WIDTH as DEVTOOLS_MIN_WIDTH
+from guild.ui.devtools_panel import DevToolsPanel
 from guild.ui.download_toast import DownloadToast
 from guild.ui.find_bar import FindBar
 from guild.ui.history_panel import HistoryPanel
@@ -68,6 +71,7 @@ from guild.utils.url_utils import is_saveable_url, resolve_input
 logger = logging.getLogger("guild.window")
 
 BAR_SIDE_MARGIN = 2
+DEVTOOLS_MIN_PAGE_WIDTH = 240
 DEFAULT_WIDTH = 1200
 DEFAULT_HEIGHT = 800
 
@@ -143,6 +147,8 @@ class MainWindow(QMainWindow):
         self._pending_open = None
         self._name_mode = "save"
         self._name_target: int | None = None
+        self._devtools_node: int | None = None
+        self._devtools_width = DEVTOOLS_DEFAULT_WIDTH
 
         self.setWindowFlag(Qt.WindowType.FramelessWindowHint, True)
         self.setWindowTitle(self._base_title())
@@ -273,7 +279,13 @@ class MainWindow(QMainWindow):
         self.content = QStackedWidget()
         self.content.addWidget(self.manager.stack)
         self.content.addWidget(self.map_view)
-        layout.addWidget(self.content, 1)
+        self.devtools_panel = DevToolsPanel()
+        content_row = QHBoxLayout()
+        content_row.setContentsMargins(0, 0, 0, 0)
+        content_row.setSpacing(0)
+        content_row.addWidget(self.content, 1)
+        content_row.addWidget(self.devtools_panel)
+        layout.addLayout(content_row, 1)
 
         central = RoundedBody()
         central.setLayout(layout)
@@ -311,6 +323,7 @@ class MainWindow(QMainWindow):
             None,
             ("menu.find", "Ctrl+F", self.open_find_bar, False),
             ("menu.print", "Ctrl+P", self._deferred(self.open_print_dialog), False),
+            ("menu.devtools", "F12", self._deferred(self.toggle_devtools), False),
             None,
             "zoom",
             ("menu.fullscreen", "F11", self._deferred(self.toggle_fullscreen), False),
@@ -335,12 +348,15 @@ class MainWindow(QMainWindow):
             action = menu.addAction(f"{tr(key)}\t{shortcut}")
             if key == "menu.print":
                 self.print_action = action
+            if key == "menu.devtools":
+                self.devtools_action = action
             if slot is None or (self._private and disabled_in_private):
                 action.setEnabled(False)
             else:
                 action.triggered.connect(slot)
         menu.aboutToShow.connect(self._sync_zoom_row)
         menu.aboutToShow.connect(self._sync_print_action)
+        menu.aboutToShow.connect(self._sync_devtools_action)
         return menu
 
     def _deferred(self, slot):
@@ -407,6 +423,9 @@ class MainWindow(QMainWindow):
         self.choice_dialog.dismissed.connect(self.close_choice_dialog)
         self.map_tracker.changed.connect(self._sync_collections_menu)
         self.permission_popover.decided.connect(self._answer_permission)
+        self.devtools_panel.close_requested.connect(self.close_devtools)
+        self.devtools_panel.width_requested.connect(self._on_devtools_width)
+        self.devtools_panel.link_requested.connect(self._on_devtools_link)
 
         manager = self.manager
         manager.active_changed.connect(self._on_active_changed)
@@ -422,6 +441,8 @@ class MainWindow(QMainWindow):
         manager.zoom_changed.connect(lambda *_args: self._update_zoom())
         manager.fullscreen_requested.connect(self._on_fullscreen_requested)
         manager.print_requested.connect(lambda i: self._if_active(i, self._deferred(self.open_print_dialog)))
+        manager.inspect_requested.connect(self._on_inspect_requested)
+        manager.page_closed.connect(self._on_page_closed)
         manager.permissions.changed.connect(lambda i: self._if_active(i, self._sync_permission_popover))
         self.downloads = DownloadController(self._profile, manager, self._download_folder, self)
         self.downloads.item_added.connect(self.download_toast.add_item)
@@ -443,6 +464,8 @@ class MainWindow(QMainWindow):
             "Ctrl+R": lambda: self._page_command("reload"),
             "Ctrl+F": self.open_find_bar,
             "Ctrl+P": self.open_print_dialog,
+            "F12": self.toggle_devtools,
+            "Ctrl+Shift+I": self.toggle_devtools,
             "Alt+Left": lambda: self._page_command("back"),
             "Alt+Right": lambda: self._page_command("forward"),
             "F11": self.toggle_fullscreen,
@@ -576,6 +599,7 @@ class MainWindow(QMainWindow):
     def closeEvent(self, event) -> None:
         super().closeEvent(event)
         if event.isAccepted():
+            self.close_devtools(focus_page=False)
             self.downloads.cancel_all()
             self.printing.cancel_all()
             self.closed.emit(self)
@@ -639,6 +663,7 @@ class MainWindow(QMainWindow):
         self.content.setCurrentWidget(self.map_view)
         self.map_view.open()
         self.map_button.setChecked(True)
+        self._sync_devtools()
         self._update_nav_buttons()
         self._reload_collections()
         self._sync_collections_menu()
@@ -649,6 +674,7 @@ class MainWindow(QMainWindow):
             return
         self.manager.load_pending(self.manager.current_id)
         self.content.setCurrentWidget(self.manager.stack)
+        self._sync_devtools()
         self._sync_collections_menu()
         self.map_button.setChecked(False)
         self._update_nav_buttons()
@@ -729,6 +755,7 @@ class MainWindow(QMainWindow):
         self._site_fullscreen_node = None
         if not self._fullscreen_before_site:
             self._set_window_fullscreen(False)
+        self._sync_devtools()
 
     def _end_site_fullscreen(self) -> None:
         node_id = self._site_fullscreen_node
@@ -743,6 +770,7 @@ class MainWindow(QMainWindow):
             self._site_fullscreen_node = None
             self._ask_page_to_leave_fullscreen(node_id)
         self._set_window_fullscreen(False)
+        self._sync_devtools()
 
     def step_out_of_fullscreen(self) -> None:
         if self._site_fullscreen_node is not None:
@@ -763,6 +791,7 @@ class MainWindow(QMainWindow):
         if self._site_fullscreen_node is None:
             self._fullscreen_before_site = self.isFullScreen()
         self._site_fullscreen_node = node_id
+        self._sync_devtools()
         self._set_window_fullscreen(True)
 
 
@@ -1260,6 +1289,78 @@ class MainWindow(QMainWindow):
         self._reload_collections()
         self._sync_collections_menu()
 
+    @property
+    def devtools_open(self) -> bool:
+        return not self.devtools_panel.isHidden()
+
+    def _devtools_wanted(self) -> bool:
+        return (
+            self._devtools_node is not None
+            and self._devtools_node == self.manager.current_id
+            and not self.in_map_mode
+            and self._site_fullscreen_node is None
+        )
+
+    def _devtools_limit(self) -> int:
+        return max(DEVTOOLS_MIN_WIDTH, self._body.width() - DEVTOOLS_MIN_PAGE_WIDTH)
+
+    def _apply_devtools_width(self) -> None:
+        width = max(DEVTOOLS_MIN_WIDTH, min(self._devtools_width, self._devtools_limit()))
+        self.devtools_panel.setFixedWidth(width)
+
+    def _on_devtools_width(self, width: int) -> None:
+        self._devtools_width = max(DEVTOOLS_MIN_WIDTH, min(width, self._devtools_limit()))
+        self._apply_devtools_width()
+
+    def _sync_devtools(self) -> None:
+        wanted = self._devtools_wanted()
+        if wanted:
+            self._apply_devtools_width()
+        self.devtools_panel.setVisible(wanted)
+
+    def _sync_devtools_action(self) -> None:
+        self.devtools_action.setEnabled(not self.in_map_mode and self.page is not None)
+
+    def open_devtools(self) -> bool:
+        if self.in_map_mode or self.page is None or self._site_fullscreen_node is not None:
+            return False
+        node_id = self.manager.current_id
+        if self._devtools_node != node_id:
+            self.devtools_panel.attach(self.page)
+            self._devtools_node = node_id
+        self._sync_devtools()
+        self.devtools_panel.focus_view()
+        return True
+
+    def close_devtools(self, focus_page: bool = True) -> None:
+        if self._devtools_node is None:
+            return
+        self._devtools_node = None
+        self.devtools_panel.hide()
+        self.devtools_panel.detach()
+        if focus_page and not self.in_map_mode and self.page is not None:
+            self.view.setFocus()
+
+    def toggle_devtools(self) -> None:
+        if self.devtools_open:
+            self.close_devtools()
+        else:
+            self.open_devtools()
+
+    def _on_inspect_requested(self, node_id: int) -> None:
+        if node_id == self.manager.current_id and self.open_devtools():
+            self.devtools_panel.inspect_element()
+
+    def _on_page_closed(self, node_id: int) -> None:
+        if node_id == self._devtools_node:
+            self.close_devtools(focus_page=False)
+
+    def _on_devtools_link(self, url: QUrl) -> None:
+        node_id = self._devtools_node
+        if node_id is None or node_id not in self.manager.graph or url.scheme() not in ("http", "https"):
+            return
+        self.manager.open_page(url.toString(), parent_id=node_id, activate=False)
+
     def _place_find_bar(self) -> None:
         self.find_bar.adjustSize()
         geometry = self.content.geometry()
@@ -1298,6 +1399,8 @@ class MainWindow(QMainWindow):
                 self._place_permission_popover()
             if self.download_toast.isVisible():
                 self._place_download_toast()
+            if not self.devtools_panel.isHidden():
+                self._apply_devtools_width()
         return super().eventFilter(watched, event)
 
     @property
@@ -1453,6 +1556,7 @@ class MainWindow(QMainWindow):
         self._update_star()
         self._update_zoom()
         self._sync_permission_popover()
+        self._sync_devtools()
         if not self.in_map_mode:
             self.view.setFocus()
 

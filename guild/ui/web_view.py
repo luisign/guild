@@ -11,6 +11,7 @@ MediaType = QWebEngineContextMenuRequest.MediaType
 
 class GuildWebView(QWebEngineView):
     open_image_requested = Signal(QUrl)
+    inspect_requested = Signal()
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -55,6 +56,9 @@ class GuildWebView(QWebEngineView):
         self._page_action(menu, tr("web.back"), WebAction.Back)
         self._page_action(menu, tr("web.forward"), WebAction.Forward)
         self._page_action(menu, tr("web.reload"), WebAction.Reload)
+        menu.addSeparator()
+        inspect = menu.addAction(tr("web.inspect"))
+        inspect.triggered.connect(self.inspect_requested)
         return menu
 
     def contextMenuEvent(self, event) -> None:

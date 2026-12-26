@@ -360,6 +360,11 @@ QFrame#CollectionNameDialog QPushButton#CollectionConfirm:disabled, QFrame#MapCh
     background: {blend(p['accent'], 0.5, p['surface'])}; border: 1px solid {blend(p['accent'], 0.5, p['surface'])};
 }}
 
+QFrame#DevToolsPanel {{ background: {p['surface']}; border: none; }}
+QFrame#DevToolsPanel QFrame#DevToolsHeader {{ background: {p['surface']}; border: none; border-bottom: 1px solid {p['border']}; }}
+QFrame#DevToolsPanel QLabel#DevToolsTitle {{ font-size: 12px; font-weight: 600; color: {p['text_secondary']}; }}
+QFrame#DevToolsPanel QToolButton {{ padding: 4px; border-radius: 6px; }}
+
 QFrame#DownloadToast QLabel#DownloadName {{ font-size: 13px; font-weight: 600; }}
 QFrame#DownloadToast QLabel#DownloadStatus {{ color: {p['text_secondary']}; font-size: 12px; }}
 QFrame#DownloadToast QLabel#DownloadStatus[state="failed"] {{ color: {p['error']}; }}
