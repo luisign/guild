@@ -6,6 +6,16 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 
+from guild.core.map_collections import (
+    MAX_COLLECTIONS,
+    Collection,
+    CollectionNameTaken,
+    CollectionNotFound,
+    CollectionsFull,
+    CollectionsUnavailable,
+    name_key,
+    validate_name,
+)
 from guild.core.session import SessionPage, SessionSnapshot, cleaned, finite
 
 logger = logging.getLogger("guild.storage")
@@ -76,7 +86,31 @@ def _migrate_to_2(conn: sqlite3.Connection) -> None:
     )
     conn.execute("CREATE INDEX idx_typed_inputs_typed_at ON typed_inputs (typed_at)")
 
-MIGRATIONS = (_migrate_to_1, _migrate_to_2)
+def _migrate_to_3(conn: sqlite3.Connection) -> None:
+    statements = (
+        """CREATE TABLE collections (
+            id INTEGER PRIMARY KEY,
+            name TEXT NOT NULL,
+            name_key TEXT NOT NULL UNIQUE,
+            saved_at INTEGER NOT NULL,
+            active_page_id INTEGER
+        )""",
+        """CREATE TABLE collection_pages (
+            collection_id INTEGER NOT NULL REFERENCES collections (id) ON DELETE CASCADE,
+            page_id INTEGER NOT NULL,
+            parent_id INTEGER,
+            url TEXT NOT NULL,
+            title TEXT NOT NULL DEFAULT '',
+            x REAL NOT NULL,
+            y REAL NOT NULL,
+            creation_order INTEGER NOT NULL,
+            PRIMARY KEY (collection_id, page_id)
+        )""",
+    )
+    for statement in statements:
+        conn.execute(statement)
+
+MIGRATIONS = (_migrate_to_1, _migrate_to_2, _migrate_to_3)
 
 def _escape_like(text: str) -> str:
     return text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
@@ -247,6 +281,103 @@ class Storage:
         with self._transaction() as conn:
             conn.execute("DELETE FROM sessions WHERE id = ?", (MAIN_SESSION_ID,))
 
+    @staticmethod
+    def _write_collection_pages(conn: sqlite3.Connection, collection_id: int, snapshot: SessionSnapshot) -> None:
+        conn.execute("DELETE FROM collection_pages WHERE collection_id = ?", (collection_id,))
+        conn.executemany(
+            "INSERT INTO collection_pages "
+            "(collection_id, page_id, parent_id, url, title, x, y, creation_order) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            [
+                (collection_id, p.page_id, p.parent_id, p.url, p.title, finite(p.x), finite(p.y), p.order)
+                for p in snapshot.pages
+            ],
+        )
+
+    @staticmethod
+    def _read_collection(conn: sqlite3.Connection, collection_id: int) -> Collection:
+        row = conn.execute(
+            "SELECT c.id, c.name, c.saved_at, "
+            "(SELECT COUNT(*) FROM collection_pages p WHERE p.collection_id = c.id) "
+            "FROM collections c WHERE c.id = ?",
+            (collection_id,),
+        ).fetchone()
+        if row is None:
+            raise CollectionNotFound(collection_id)
+        return Collection(*row)
+
+    def collections(self) -> list[Collection]:
+        rows = self._conn.execute(
+            "SELECT c.id, c.name, c.saved_at, "
+            "(SELECT COUNT(*) FROM collection_pages p WHERE p.collection_id = c.id) "
+            "FROM collections c ORDER BY c.saved_at DESC, c.id DESC"
+        )
+        return [Collection(*row) for row in rows]
+
+    def save_collection(self, name: str, snapshot: SessionSnapshot, when: int | None = None) -> Collection:
+        name = validate_name(name)
+        if not snapshot.pages:
+            raise ValueError("O mapa está vazio")
+        stamp = int(time.time() if when is None else when)
+        with self._transaction() as conn:
+            if conn.execute("SELECT COUNT(*) FROM collections").fetchone()[0] >= MAX_COLLECTIONS:
+                raise CollectionsFull(MAX_COLLECTIONS)
+            if conn.execute("SELECT 1 FROM collections WHERE name_key = ?", (name_key(name),)).fetchone():
+                raise CollectionNameTaken(name)
+            cursor = conn.execute(
+                "INSERT INTO collections (name, name_key, saved_at, active_page_id) VALUES (?, ?, ?, ?)",
+                (name, name_key(name), stamp, snapshot.active_id),
+            )
+            self._write_collection_pages(conn, cursor.lastrowid, snapshot)
+            return self._read_collection(conn, cursor.lastrowid)
+
+    def update_collection(self, collection_id: int, snapshot: SessionSnapshot, when: int | None = None) -> Collection:
+        if not snapshot.pages:
+            raise ValueError("O mapa está vazio")
+        stamp = int(time.time() if when is None else when)
+        with self._transaction() as conn:
+            changed = conn.execute(
+                "UPDATE collections SET saved_at = ?, active_page_id = ? WHERE id = ?",
+                (stamp, snapshot.active_id, collection_id),
+            ).rowcount
+            if not changed:
+                raise CollectionNotFound(collection_id)
+            self._write_collection_pages(conn, collection_id, snapshot)
+            return self._read_collection(conn, collection_id)
+
+    def rename_collection(self, collection_id: int, name: str) -> Collection:
+        name = validate_name(name)
+        with self._transaction() as conn:
+            clash = conn.execute(
+                "SELECT id FROM collections WHERE name_key = ? AND id != ?", (name_key(name), collection_id)
+            ).fetchone()
+            if clash is not None:
+                raise CollectionNameTaken(name)
+            changed = conn.execute(
+                "UPDATE collections SET name = ?, name_key = ? WHERE id = ?",
+                (name, name_key(name), collection_id),
+            ).rowcount
+            if not changed:
+                raise CollectionNotFound(collection_id)
+            return self._read_collection(conn, collection_id)
+
+    def delete_collection(self, collection_id: int) -> bool:
+        with self._transaction() as conn:
+            return conn.execute("DELETE FROM collections WHERE id = ?", (collection_id,)).rowcount > 0
+
+    def load_collection(self, collection_id: int) -> SessionSnapshot | None:
+        head = self._conn.execute(
+            "SELECT active_page_id FROM collections WHERE id = ?", (collection_id,)
+        ).fetchone()
+        if head is None:
+            return None
+        rows = self._conn.execute(
+            "SELECT page_id, parent_id, url, title, x, y, creation_order "
+            "FROM collection_pages WHERE collection_id = ? ORDER BY creation_order, page_id",
+            (collection_id,),
+        ).fetchall()
+        return cleaned([SessionPage(*row) for row in rows], head[0])
+
 class NullStorage:
     persistent = False
     schema_version = 0
@@ -297,6 +428,24 @@ class NullStorage:
         return None
 
     def clear_session(self) -> None:
+        return None
+
+    def collections(self) -> list[Collection]:
+        return []
+
+    def save_collection(self, name: str, snapshot: SessionSnapshot, when: int | None = None) -> Collection:
+        raise CollectionsUnavailable()
+
+    def update_collection(self, collection_id: int, snapshot: SessionSnapshot, when: int | None = None) -> Collection:
+        raise CollectionsUnavailable()
+
+    def rename_collection(self, collection_id: int, name: str) -> Collection:
+        raise CollectionsUnavailable()
+
+    def delete_collection(self, collection_id: int) -> bool:
+        return False
+
+    def load_collection(self, collection_id: int) -> SessionSnapshot | None:
         return None
 
 def _set_corrupt_file_aside(path: Path) -> Path:
