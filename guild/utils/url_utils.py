@@ -2,7 +2,7 @@ from __future__ import annotations
 import ipaddress
 import re
 from urllib.parse import quote_plus, urlsplit
-from guild.utils.constants import BLANK_URL, DEFAULT_SEARCH_ENGINE, SEARCH_ENGINES
+from guild.utils.constants import BLANK_URL, DEFAULT_SEARCH_ENGINE, SEARCH_ENGINES, VIEW_SOURCE_PREFIX
 
 DEFAULT_SEARCH_URL = SEARCH_ENGINES[DEFAULT_SEARCH_ENGINE]
 
@@ -30,6 +30,9 @@ def resolve_input(text: str, search_template: str = DEFAULT_SEARCH_URL) -> str |
     if lowered == BLANK_URL:
         return BLANK_URL
 
+    if lowered.startswith(VIEW_SOURCE_PREFIX):
+        return _resolve_view_source(text, search_template)
+
     for prefix in _EXPLICIT_PREFIXES:
         if lowered.startswith(prefix):
             if _is_valid_explicit_url(text, prefix):
@@ -40,6 +43,14 @@ def resolve_input(text: str, search_template: str = DEFAULT_SEARCH_URL) -> str |
     if guessed is not None:
         return guessed
 
+    return build_search_url(text, search_template)
+
+def _resolve_view_source(text: str, search_template: str) -> str:
+    inner = text[len(VIEW_SOURCE_PREFIX):]
+    lowered = inner.lower()
+    for prefix in _EXPLICIT_PREFIXES:
+        if lowered.startswith(prefix) and _is_valid_explicit_url(inner, prefix):
+            return VIEW_SOURCE_PREFIX + prefix + inner[len(prefix):]
     return build_search_url(text, search_template)
 
 def _is_valid_explicit_url(text: str, prefix: str) -> bool:
