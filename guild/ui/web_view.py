@@ -5,6 +5,7 @@ from PySide6.QtWebEngineCore import QWebEngineContextMenuRequest, QWebEnginePage
 from PySide6.QtWebEngineWidgets import QWebEngineView
 from PySide6.QtWidgets import QMenu
 from guild.i18n import tr
+from guild.ui.browser_page import BrowserPage
 
 WebAction = QWebEnginePage.WebAction
 MediaType = QWebEngineContextMenuRequest.MediaType
@@ -57,6 +58,10 @@ class GuildWebView(QWebEngineView):
         self._page_action(menu, tr("web.forward"), WebAction.Forward)
         self._page_action(menu, tr("web.reload"), WebAction.Reload)
         menu.addSeparator()
+        page = self.page()
+        source = menu.addAction(tr("web.view_source"))
+        source.setEnabled(isinstance(page, BrowserPage) and page.can_view_source)
+        source.triggered.connect(lambda: page.view_source())
         inspect = menu.addAction(tr("web.inspect"))
         inspect.triggered.connect(self.inspect_requested)
         return menu

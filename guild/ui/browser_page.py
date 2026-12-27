@@ -23,6 +23,8 @@ _HANDLED_DOMAINS = {
 _CERTIFICATE_DOMAIN = QWebEngineLoadingInfo.ErrorDomain.CertificateErrorDomain
 _ERR_ABORTED = -3
 
+SOURCE_SCHEMES = ("http", "https", "file")
+
 ERROR_NONE = None
 ERROR_CERTIFICATE = "certificate"
 ERROR_NETWORK = "network"
@@ -80,6 +82,16 @@ class BrowserPage(QWebEnginePage):
             self.setBackgroundColor(QColor(theme.PALETTE["background"]))
         else:
             self.setBackgroundColor(QColor(Qt.GlobalColor.white))
+
+    @property
+    def can_view_source(self) -> bool:
+        return self.url().scheme().lower() in SOURCE_SCHEMES and self.displayed_error is None
+
+    def view_source(self) -> bool:
+        if not self.can_view_source:
+            return False
+        self.triggerAction(QWebEnginePage.WebAction.ViewSource)
+        return True
 
     def show_start_page(self) -> None:
         self.setHtml(start_page.html_for(theme.is_dark()), QUrl(BLANK_URL))

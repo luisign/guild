@@ -324,6 +324,7 @@ class MainWindow(QMainWindow):
             ("menu.find", "Ctrl+F", self.open_find_bar, False),
             ("menu.print", "Ctrl+P", self._deferred(self.open_print_dialog), False),
             ("menu.devtools", "F12", self._deferred(self.toggle_devtools), False),
+            ("menu.view_source", "Ctrl+U", self._deferred(self.view_source), False),
             None,
             "zoom",
             ("menu.fullscreen", "F11", self._deferred(self.toggle_fullscreen), False),
@@ -350,6 +351,8 @@ class MainWindow(QMainWindow):
                 self.print_action = action
             if key == "menu.devtools":
                 self.devtools_action = action
+            if key == "menu.view_source":
+                self.view_source_action = action
             if slot is None or (self._private and disabled_in_private):
                 action.setEnabled(False)
             else:
@@ -357,6 +360,7 @@ class MainWindow(QMainWindow):
         menu.aboutToShow.connect(self._sync_zoom_row)
         menu.aboutToShow.connect(self._sync_print_action)
         menu.aboutToShow.connect(self._sync_devtools_action)
+        menu.aboutToShow.connect(self._sync_view_source_action)
         return menu
 
     def _deferred(self, slot):
@@ -466,6 +470,7 @@ class MainWindow(QMainWindow):
             "Ctrl+P": self.open_print_dialog,
             "F12": self.toggle_devtools,
             "Ctrl+Shift+I": self.toggle_devtools,
+            "Ctrl+U": self.view_source,
             "Alt+Left": lambda: self._page_command("back"),
             "Alt+Right": lambda: self._page_command("forward"),
             "F11": self.toggle_fullscreen,
@@ -896,6 +901,18 @@ class MainWindow(QMainWindow):
         if url.isEmpty() or url.toString() == BLANK_URL:
             return False
         return not self.printing.busy(self.view)
+
+    @property
+    def can_view_source(self) -> bool:
+        return not self.in_map_mode and self.page is not None and self.page.can_view_source
+
+    def _sync_view_source_action(self) -> None:
+        self.view_source_action.setEnabled(self.can_view_source)
+
+    def view_source(self) -> bool:
+        if not self.can_view_source:
+            return False
+        return self.page.view_source()
 
     def _sync_print_action(self) -> None:
         self.print_action.setEnabled(self.can_print)
