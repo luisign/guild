@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from urllib.parse import urlsplit
 
 from guild.core.navigation_graph import NavigationGraph
-from guild.utils.constants import BLANK_URL
+from guild.utils.constants import BLANK_URL, VIEW_SOURCE_PREFIX
 
 RESTORABLE_SCHEMES = ("http", "https", "file")
 
@@ -35,8 +35,9 @@ def safe_url(url: str) -> str:
         return BLANK_URL
     if url == BLANK_URL:
         return url
+    target = url[len(VIEW_SOURCE_PREFIX):] if url.lower().startswith(VIEW_SOURCE_PREFIX) else url
     try:
-        scheme = urlsplit(url).scheme.lower()
+        scheme = urlsplit(target).scheme.lower()
     except ValueError:
         return BLANK_URL
     return url if scheme in RESTORABLE_SCHEMES else BLANK_URL

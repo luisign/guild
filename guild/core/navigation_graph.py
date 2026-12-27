@@ -3,9 +3,11 @@ from dataclasses import dataclass, field
 from urllib.parse import urlsplit
 from guild.core import map_layout
 from guild.i18n import tr
-from guild.utils.constants import BLANK_URL
+from guild.utils.constants import BLANK_URL, VIEW_SOURCE_PREFIX
 
 def domain_of(url: str) -> str:
+    if url.lower().startswith(VIEW_SOURCE_PREFIX):
+        return domain_of(url[len(VIEW_SOURCE_PREFIX):])
     try:
         parts = urlsplit(url)
     except ValueError:
@@ -31,8 +33,13 @@ class PageNode:
         return domain_of(self.url)
 
     @property
+    def is_source(self) -> bool:
+        return self.url.lower().startswith(VIEW_SOURCE_PREFIX)
+
+    @property
     def display_title(self) -> str:
-        return self.title.strip() or self.domain or tr("page.default_title")
+        title = self.title.strip() or self.domain or tr("page.default_title")
+        return tr("page.source_title", title=title) if self.is_source else title
 
 @dataclass(frozen=True)
 class CloseResult:
