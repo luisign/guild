@@ -479,7 +479,8 @@ def test_the_context_menu_ends_with_inspect(window, monkeypatch):
     menu = window.view.build_context_menu()
     entries = [action for action in menu.actions() if not action.isSeparator()]
     assert entries[-1].text() == tr("web.inspect")
-    assert menu.actions()[-2].isSeparator()
+    assert entries[-2].text() == tr("web.view_source")
+    assert menu.actions()[-3].isSeparator()
 
 def test_choosing_inspect_in_the_context_menu_opens_the_tools(window, monkeypatch):
     monkeypatch.setattr(type(window.view), "lastContextMenuRequest", lambda self: FakeContextRequest())

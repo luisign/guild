@@ -152,7 +152,7 @@ def saved(window, folder, element_id: str, count: int = 1):
 
 IMAGE_ITEMS = ["Salvar imagem", "Copiar imagem", "Copiar endereço da imagem", "Abrir imagem em nova página"]
 LINK_ITEMS = ["Abrir link em nova página", "Abrir link em nova janela", "Copiar endereço do link"]
-NAVIGATION = ["Voltar", "Avançar", "Recarregar", "-", "Inspecionar"]
+NAVIGATION = ["Voltar", "Avançar", "Recarregar", "-", "Ver código-fonte", "Inspecionar"]
 
 def test_the_menu_of_an_image_starts_with_the_four_image_actions(make_window):
     window = make_window()

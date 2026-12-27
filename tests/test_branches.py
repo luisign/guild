@@ -141,7 +141,7 @@ def test_context_menu_away_from_links_has_no_link_entries(window, tmp_path):
     open_origin(window, tmp_path)
     menu = open_context_menu(window, "text")
     texts = [a.text() for a in menu.actions() if a.text()]
-    assert texts == ["Voltar", "Avançar", "Recarregar", "Inspecionar"]
+    assert texts == ["Voltar", "Avançar", "Recarregar", "Ver código-fonte", "Inspecionar"]
     menu.close()
 
 def test_context_menu_copies_the_link_address(window, tmp_path):

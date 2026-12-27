@@ -23,8 +23,25 @@ def test_safe_url_keeps_browsable_addresses():
     for url in ("about:blank", "http://a.com/x", "https://a.com", "file:///tmp/a.html", "HTTPS://A.COM"):
         assert safe_url(url) == url
 
+def test_safe_url_keeps_the_source_of_browsable_addresses():
+    for url in ("view-source:https://a.com", "view-source:http://a.com/x", "view-source:file:///tmp/a.html", "VIEW-SOURCE:HTTPS://A.COM"):
+        assert safe_url(url) == url
+
+def test_safe_url_replaces_the_source_of_anything_else_with_a_blank_page():
+    for url in (
+        "view-source:javascript:alert(1)",
+        "view-source:data:text/html,<b>x</b>",
+        "view-source:view-source:https://a.com",
+        "view-source:about:blank",
+        "view-source:chrome://gpu",
+        "view-source:",
+        "view-source:a.com",
+        "view-source:http://[::1",
+    ):
+        assert safe_url(url) == "about:blank"
+
 def test_safe_url_replaces_everything_else_with_a_blank_page():
-    for url in ("javascript:alert(1)", "data:text/html,<b>x</b>", "view-source:https://a.com", "", "a.com", "http://[::1"):
+    for url in ("javascript:alert(1)", "data:text/html,<b>x</b>", "", "a.com", "http://[::1"):
         assert safe_url(url) == "about:blank"
     assert safe_url(None) == "about:blank"
 

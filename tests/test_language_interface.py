@@ -34,6 +34,7 @@ MENU = {
         "Localizar na página\tCtrl+F",
         "Imprimir\tCtrl+P",
         "Ferramentas de desenvolvedor\tF12",
+        "Ver código-fonte\tCtrl+U",
         "Zoom",
         "Tela cheia\tF11",
         "Nova janela\tCtrl+N",
@@ -47,6 +48,7 @@ MENU = {
         "Find in page\tCtrl+F",
         "Print\tCtrl+P",
         "Developer tools\tF12",
+        "View page source\tCtrl+U",
         "Zoom",
         "Full screen\tF11",
         "New window\tCtrl+N",
@@ -60,6 +62,7 @@ MENU = {
         "Buscar en la página\tCtrl+F",
         "Imprimir\tCtrl+P",
         "Herramientas para desarrolladores\tF12",
+        "Ver código fuente de la página\tCtrl+U",
         "Zoom",
         "Pantalla completa\tF11",
         "Nueva ventana\tCtrl+N",
@@ -292,7 +295,7 @@ def test_the_page_context_menu_follows_the_language(build, code, monkeypatch):
 
     monkeypatch.setattr(type(window.view), "lastContextMenuRequest", lambda self: Request())
     menu = window.view.build_context_menu()
-    keys = ["open_link_page", "open_link_window", "copy_link", "copy", "back", "forward", "reload", "inspect"]
+    keys = ["open_link_page", "open_link_window", "copy_link", "copy", "back", "forward", "reload", "view_source", "inspect"]
     assert [action.text() for action in menu.actions() if not action.isSeparator()] == [CATALOGS[code][f"web.{key}"] for key in keys]
 
 @EVERY_LANGUAGE
@@ -317,7 +320,7 @@ def test_the_image_context_menu_follows_the_language(build, code, monkeypatch):
 
     monkeypatch.setattr(type(window.view), "lastContextMenuRequest", lambda self: Request())
     menu = window.view.build_context_menu()
-    keys = ["save_image", "copy_image", "copy_image_address", "open_image_page", "back", "forward", "reload", "inspect"]
+    keys = ["save_image", "copy_image", "copy_image_address", "open_image_page", "back", "forward", "reload", "view_source", "inspect"]
     assert [action.text() for action in menu.actions() if not action.isSeparator()] == [CATALOGS[code][f"web.{key}"] for key in keys]
 
 @pytest.fixture
