@@ -16,7 +16,16 @@ from guild.utils.time_format import format_visit_time
 
 PLACEHOLDER = re.compile(r"\{(\w+)\}")
 IDENTICAL_TO_PORTUGUESE = {
-    EN: {"menu.zoom", "toolbar.menu", "settings.downloads.heading", "clear.item.cookies", "clear.item.cache", "time.other"},
+    EN: {
+        "menu.zoom",
+        "toolbar.menu",
+        "settings.downloads.heading",
+        "clear.item.cookies",
+        "clear.item.cache",
+        "clear.kind.cookies",
+        "clear.kind.cache",
+        "time.other",
+    },
     ES: {
         "menu.zoom",
         "menu.print",
@@ -34,6 +43,11 @@ IDENTICAL_TO_PORTUGUESE = {
         "settings.language.heading",
         "clear.cancel",
         "clear.item.cookies",
+        "clear.kind.cookies",
+        "clear.period.day",
+        "clear.period.heading",
+        "clear.period.hour",
+        "clear.period.month",
         "print.cancel",
         "print.confirm_printer",
         "print.default_name",
@@ -292,6 +306,17 @@ def test_every_data_cleaner_item_has_a_name_in_every_language(code):
     assert items == {
         key.split(".")[-1] for key in CATALOGS[code] if key.startswith("clear.item.")
     }
+
+@pytest.mark.parametrize("code", [PT_BR, EN, ES])
+def test_every_clearing_kind_and_period_has_a_name_in_every_language(code):
+    from guild.core import data_cleaner
+
+    for kind in data_cleaner.ALL_KINDS:
+        assert CATALOGS[code][f"clear.kind.{kind}"].strip()
+    for period in data_cleaner.PERIODS:
+        assert CATALOGS[code][f"clear.period.{period}"].strip()
+    assert {key.split(".")[-1] for key in CATALOGS[code] if key.startswith("clear.kind.")} == set(data_cleaner.ALL_KINDS)
+    assert {key.split(".")[-1] for key in CATALOGS[code] if key.startswith("clear.period.") and key != "clear.period.heading" and key != "clear.period_note"} == set(data_cleaner.PERIODS)
 
 def test_each_download_failure_reason_reads_right_in_each_language():
     from PySide6.QtWebEngineCore import QWebEngineDownloadRequest

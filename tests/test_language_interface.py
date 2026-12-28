@@ -9,6 +9,7 @@ from PySide6.QtWebEngineCore import QWebEngineContextMenuRequest, QWebEngineDown
 from PySide6.QtWidgets import QLabel, QPushButton
 from shiboken6 import delete as delete_qobject
 from guild import i18n
+from guild.core.data_cleaner import ALL_KINDS
 from guild.core.downloads import DownloadItem, DownloadState, describe_failure
 from guild.core.permissions import origin_label, phrase_for
 from guild.core.settings import Settings
@@ -422,8 +423,30 @@ def test_the_clear_data_result_names_what_failed_in_the_language(app, code):
     assert dialog.body.text() == CATALOGS[code]["clear.failed_body"].format(items=names)
     assert dialog.cancel_button.text() == CATALOGS[code]["clear.close"]
     dialog.show_result([])
+    everything = ", ".join(CATALOGS[code][f"clear.item.{name}"] for name in ALL_KINDS)
     assert dialog.title.text() == CATALOGS[code]["clear.done_title"]
-    assert dialog.body.text() == CATALOGS[code]["clear.done_body"]
+    assert dialog.body.text() == CATALOGS[code]["clear.done_body"].format(
+        items=everything, period=CATALOGS[code]["clear.period.all"]
+    )
+    dialog.deleteLater()
+
+@EVERY_LANGUAGE
+def test_the_clear_data_choices_follow_the_language(app, code):
+    i18n.set_language(code)
+    dialog = ClearDataDialog()
+    for kind, button in dialog.kind_buttons.items():
+        assert button.toolTip() == CATALOGS[code][f"clear.kind.{kind}"]
+    for period, button in dialog.period_buttons.items():
+        assert button.toolTip() == CATALOGS[code][f"clear.period.{period}"]
+    assert dialog.period_note.text() == CATALOGS[code]["clear.period_note"]
+    assert dialog.signout_note.text() == CATALOGS[code]["clear.signout"]
+    dialog.show_confirmation()
+    dialog.period_buttons["hour"].click()
+    dialog.kind_buttons["searches"].click()
+    dialog.show_result([])
+    assert dialog.body.text() == CATALOGS[code]["clear.done_body"].format(
+        items=CATALOGS[code]["clear.item.history"], period=CATALOGS[code]["clear.period.hour"]
+    )
     dialog.deleteLater()
 
 def test_the_failed_items_are_translated_into_english(app):

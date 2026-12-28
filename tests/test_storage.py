@@ -158,6 +158,79 @@ def test_delete_one_visit_and_clear_all(db):
     assert db.visits() == []
     assert db.clear_visits() == 0
 
+def test_clearing_visits_since_removes_the_boundary_and_everything_newer_only(db):
+    db.add_visit("https://old.com", "old", when=99)
+    db.add_visit("https://edge.com", "edge", when=100)
+    db.add_visit("https://new.com", "new", when=150)
+    assert sorted(db.clear_visits_since(100)) == ["https://edge.com", "https://new.com"]
+    assert [v.title for v in db.visits()] == ["old"]
+
+def test_an_address_with_an_older_visit_is_not_reported_as_forgotten(db):
+    db.add_visit("https://a.com", "A1", when=50)
+    db.add_visit("https://a.com", "A2", when=200)
+    db.add_visit("https://b.com", "B", when=210)
+    assert db.clear_visits_since(100) == ["https://b.com"]
+    assert [v.title for v in db.visits()] == ["A1"]
+
+def test_a_forgotten_address_is_listed_once_however_many_visits_it_had(db):
+    for when in (200, 210, 220):
+        db.add_visit("https://a.com", "A", when=when)
+    assert db.clear_visits_since(100) == ["https://a.com"]
+    assert db.visits() == []
+
+def test_clearing_visits_since_a_later_time_changes_nothing(db):
+    db.add_visit("https://a.com", "A", when=10)
+    assert db.clear_visits_since(11) == []
+    assert len(db.visits()) == 1
+
+def test_clearing_visits_since_on_an_empty_history_reports_nothing(db):
+    assert db.clear_visits_since(0) == []
+
+def test_clearing_visits_since_zero_empties_the_history(db):
+    db.add_visit("https://a.com", "A", when=1)
+    db.add_visit("https://b.com", "B", when=2)
+    assert sorted(db.clear_visits_since(0)) == ["https://a.com", "https://b.com"]
+    assert db.visits() == []
+
+def test_clearing_visits_since_leaves_searches_bookmarks_session_and_collections(db):
+    db.add_visit("https://a.com", "A", when=200)
+    db.add_typed("algo", when=200)
+    db.add_bookmark("https://a.com", "A", when=200)
+    snapshot = snap(page(1))
+    db.save_session(snapshot)
+    saved = db.save_collection("Mapa", snap(page(1)), when=200)
+    db.clear_visits_since(100)
+    assert db.typed() == ["algo"]
+    assert len(db.bookmarks()) == 1
+    assert db.load_session() == snapshot
+    assert db.collections() == [saved]
+
+def test_clearing_typed_inputs_since_removes_the_boundary_and_newer_only(db):
+    db.add_typed("old", when=99)
+    db.add_typed("edge", when=100)
+    db.add_typed("new", when=150)
+    assert db.clear_typed_since(100) == 2
+    assert db.typed() == ["old"]
+    assert db.clear_typed_since(100) == 0
+
+def test_a_text_typed_again_counts_as_recent(db):
+    db.add_typed("gatos", when=50)
+    db.add_typed("gatos", when=200)
+    assert db.clear_typed_since(100) == 1
+    assert db.typed() == []
+
+def test_clearing_typed_inputs_since_a_later_time_changes_nothing(db):
+    db.add_typed("a", when=10)
+    assert db.clear_typed_since(11) == 0
+    assert db.typed() == ["a"]
+
+def test_clearing_typed_inputs_since_leaves_visits_and_bookmarks(db):
+    db.add_typed("a", when=200)
+    db.add_visit("https://a.com", "A", when=200)
+    db.add_bookmark("https://a.com", "A", when=200)
+    db.clear_typed_since(100)
+    assert len(db.visits()) == 1 and len(db.bookmarks()) == 1
+
 def test_adding_a_bookmark_twice_updates_the_title_and_keeps_one_row(db):
     first = db.add_bookmark("https://a.com", "A", when=10)
     again = db.add_bookmark("https://a.com", "Novo título", when=99)
@@ -250,6 +323,7 @@ def test_the_null_storage_has_the_same_methods_and_stores_nothing():
     assert null.load_session() is None
     assert null.add_visit("https://a.com", "A") == 0 and null.visits() == []
     assert null.delete_visit(1) is False and null.clear_visits() == 0
+    assert null.clear_visits_since(1) == [] and null.clear_typed_since(1) == 0
     assert null.update_visit_title(1, "x") is False
     bookmark = null.add_bookmark("https://a.com", "A")
     assert (bookmark.url, bookmark.title) == ("https://a.com", "A")
