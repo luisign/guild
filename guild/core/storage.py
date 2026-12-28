@@ -193,6 +193,19 @@ class Storage:
         with self._transaction() as conn:
             return conn.execute("DELETE FROM visits").rowcount
 
+    def clear_visits_since(self, since: int) -> list[str]:
+        with self._transaction() as conn:
+            forgotten = [
+                row[0]
+                for row in conn.execute(
+                    "SELECT DISTINCT url FROM visits WHERE visited_at >= ?1 "
+                    "AND url NOT IN (SELECT url FROM visits WHERE visited_at < ?1)",
+                    (since,),
+                )
+            ]
+            conn.execute("DELETE FROM visits WHERE visited_at >= ?", (since,))
+        return forgotten
+
     def add_bookmark(self, url: str, title: str = "", when: int | None = None) -> Bookmark:
         stamp = int(time.time() if when is None else when)
         with self._transaction() as conn:
@@ -244,6 +257,10 @@ class Storage:
     def clear_typed(self) -> int:
         with self._transaction() as conn:
             return conn.execute("DELETE FROM typed_inputs").rowcount
+
+    def clear_typed_since(self, since: int) -> int:
+        with self._transaction() as conn:
+            return conn.execute("DELETE FROM typed_inputs WHERE typed_at >= ?", (since,)).rowcount
 
     def save_session(self, snapshot: SessionSnapshot) -> None:
         with self._transaction() as conn:
@@ -400,6 +417,9 @@ class NullStorage:
     def clear_visits(self) -> int:
         return 0
 
+    def clear_visits_since(self, since: int) -> list[str]:
+        return []
+
     def add_bookmark(self, url: str, title: str = "", when: int | None = None) -> Bookmark:
         return Bookmark(0, title, url, int(time.time() if when is None else when))
 
@@ -419,6 +439,9 @@ class NullStorage:
         return []
 
     def clear_typed(self) -> int:
+        return 0
+
+    def clear_typed_since(self, since: int) -> int:
         return 0
 
     def save_session(self, snapshot: SessionSnapshot) -> None:
