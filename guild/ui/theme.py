@@ -277,15 +277,15 @@ QFrame#PermissionPopover QLabel#PermissionMore {{ color: {p['text_secondary']}; 
 QFrame#ClearDataDialog QLabel#ClearDataTitle {{ font-size: 15px; font-weight: 700; }}
 QFrame#ClearDataDialog QLabel#ClearDataBody {{ font-size: 13px; }}
 QFrame#ClearDataDialog QLabel#ClearDataNote {{ color: {p['text_secondary']}; font-size: 12px; }}
-QFrame#SettingsDialog QScrollArea#SettingsScroll, QFrame#PrintDialog QScrollArea#SettingsScroll {{ background: transparent; border: none; }}
-QFrame#SettingsDialog QWidget#SettingsBody, QFrame#PrintDialog QWidget#SettingsBody {{ background: transparent; }}
-QFrame#SettingsDialog QScrollBar:vertical, QFrame#PrintDialog QScrollBar:vertical {{ background: transparent; width: 8px; margin: 0; }}
-QFrame#SettingsDialog QScrollBar::handle:vertical, QFrame#PrintDialog QScrollBar::handle:vertical {{ background: {p['border_strong']}; border-radius: 4px; min-height: 24px; }}
-QFrame#SettingsDialog QScrollBar::add-line:vertical, QFrame#SettingsDialog QScrollBar::sub-line:vertical, QFrame#PrintDialog QScrollBar::add-line:vertical, QFrame#PrintDialog QScrollBar::sub-line:vertical {{ height: 0; }}
-QFrame#SettingsDialog QScrollBar::add-page:vertical, QFrame#SettingsDialog QScrollBar::sub-page:vertical, QFrame#PrintDialog QScrollBar::add-page:vertical, QFrame#PrintDialog QScrollBar::sub-page:vertical {{ background: transparent; }}
+QFrame#SettingsDialog QScrollArea#SettingsScroll, QFrame#PrintDialog QScrollArea#SettingsScroll, QFrame#ClearDataDialog QScrollArea#SettingsScroll {{ background: transparent; border: none; }}
+QFrame#SettingsDialog QWidget#SettingsBody, QFrame#PrintDialog QWidget#SettingsBody, QFrame#ClearDataDialog QWidget#SettingsBody {{ background: transparent; }}
+QFrame#SettingsDialog QScrollBar:vertical, QFrame#PrintDialog QScrollBar:vertical, QFrame#ClearDataDialog QScrollBar:vertical {{ background: transparent; width: 8px; margin: 0; }}
+QFrame#SettingsDialog QScrollBar::handle:vertical, QFrame#PrintDialog QScrollBar::handle:vertical, QFrame#ClearDataDialog QScrollBar::handle:vertical {{ background: {p['border_strong']}; border-radius: 4px; min-height: 24px; }}
+QFrame#SettingsDialog QScrollBar::add-line:vertical, QFrame#SettingsDialog QScrollBar::sub-line:vertical, QFrame#PrintDialog QScrollBar::add-line:vertical, QFrame#ClearDataDialog QScrollBar::add-line:vertical, QFrame#PrintDialog QScrollBar::sub-line:vertical, QFrame#ClearDataDialog QScrollBar::sub-line:vertical {{ height: 0; }}
+QFrame#SettingsDialog QScrollBar::add-page:vertical, QFrame#SettingsDialog QScrollBar::sub-page:vertical, QFrame#PrintDialog QScrollBar::add-page:vertical, QFrame#ClearDataDialog QScrollBar::add-page:vertical, QFrame#PrintDialog QScrollBar::sub-page:vertical, QFrame#ClearDataDialog QScrollBar::sub-page:vertical {{ background: transparent; }}
 QFrame#SettingsDialog QLabel#SettingsTitle, QFrame#PrintDialog QLabel#SettingsTitle {{ font-size: 15px; font-weight: 700; }}
-QFrame#SettingsDialog QLabel#SettingsHeading, QFrame#PrintDialog QLabel#SettingsHeading {{ color: {p['text_secondary']}; font-size: 12px; font-weight: 700; }}
-QFrame#SettingsDialog QLabel#SettingsNote, QFrame#PrintDialog QLabel#SettingsNote {{ color: {p['text_secondary']}; font-size: 12px; }}
+QFrame#SettingsDialog QLabel#SettingsHeading, QFrame#PrintDialog QLabel#SettingsHeading, QFrame#ClearDataDialog QLabel#SettingsHeading {{ color: {p['text_secondary']}; font-size: 12px; font-weight: 700; }}
+QFrame#SettingsDialog QLabel#SettingsNote, QFrame#PrintDialog QLabel#SettingsNote, QFrame#ClearDataDialog QLabel#SettingsNote {{ color: {p['text_secondary']}; font-size: 12px; }}
 QFrame#SettingsDialog QLabel#SettingsFolder, QFrame#PrintDialog QLabel#SettingsFolder {{ font-size: 13px; }}
 QFrame#PrintDialog QLabel#PrintPage {{ color: {p['text_secondary']}; font-size: 12px; }}
 QFrame#PrintDialog QLabel#PrintError {{ color: {p['error']}; font-size: 12px; }}
@@ -302,12 +302,12 @@ QFrame#PermissionPopover QPushButton, QFrame#ClearDataDialog QPushButton, QFrame
 QFrame#PermissionPopover QPushButton:hover, QFrame#ClearDataDialog QPushButton:hover, QFrame#SettingsDialog QPushButton:hover, QFrame#PrintDialog QPushButton:hover {{ background: {hover}; }}
 QFrame#PermissionPopover QPushButton:pressed, QFrame#ClearDataDialog QPushButton:pressed, QFrame#SettingsDialog QPushButton:pressed, QFrame#PrintDialog QPushButton:pressed {{ background: {pressed}; }}
 QFrame#ClearDataDialog QPushButton:focus, QFrame#SettingsDialog QPushButton:focus, QFrame#PrintDialog QPushButton:focus {{ border: 1px solid {p['accent']}; }}
-QFrame#SettingsDialog QPushButton:disabled, QFrame#PrintDialog QPushButton:disabled {{ color: {p['icon_disabled']}; border: 1px solid {p['border']}; }}
+QFrame#SettingsDialog QPushButton:disabled, QFrame#PrintDialog QPushButton:disabled, QFrame#ClearDataDialog QPushButton:disabled {{ color: {p['icon_disabled']}; border: 1px solid {p['border']}; }}
 QFrame#SettingsDialog QPushButton#SettingsChoice[compact="true"], QFrame#PrintDialog QPushButton#SettingsChoice[compact="true"] {{ padding: 6px 6px; }}
-QFrame#SettingsDialog QPushButton#SettingsChoice:checked, QFrame#PrintDialog QPushButton#SettingsChoice:checked {{ background: {p['accent']}; color: {p['surface']}; border: 1px solid {p['accent']}; }}
-QFrame#SettingsDialog QPushButton#SettingsChoice:checked:hover, QFrame#PrintDialog QPushButton#SettingsChoice:checked:hover {{ background: {blend(p['accent'], 0.85, p['surface'])}; }}
-QFrame#SettingsDialog QPushButton#SettingsChoice:checked:pressed, QFrame#PrintDialog QPushButton#SettingsChoice:checked:pressed {{ background: {blend(p['accent'], 0.7, '#000000')}; }}
-QFrame#PrintDialog QPushButton#SettingsChoice[wide="true"] {{ text-align: left; padding: 6px 12px; }}
+QFrame#SettingsDialog QPushButton#SettingsChoice:checked, QFrame#PrintDialog QPushButton#SettingsChoice:checked, QFrame#ClearDataDialog QPushButton#SettingsChoice:checked {{ background: {p['accent']}; color: {p['surface']}; border: 1px solid {p['accent']}; }}
+QFrame#SettingsDialog QPushButton#SettingsChoice:checked:hover, QFrame#PrintDialog QPushButton#SettingsChoice:checked:hover, QFrame#ClearDataDialog QPushButton#SettingsChoice:checked:hover {{ background: {blend(p['accent'], 0.85, p['surface'])}; }}
+QFrame#SettingsDialog QPushButton#SettingsChoice:checked:pressed, QFrame#PrintDialog QPushButton#SettingsChoice:checked:pressed, QFrame#ClearDataDialog QPushButton#SettingsChoice:checked:pressed {{ background: {blend(p['accent'], 0.7, '#000000')}; }}
+QFrame#PrintDialog QPushButton#SettingsChoice[wide="true"], QFrame#ClearDataDialog QPushButton#SettingsChoice[wide="true"] {{ text-align: left; padding: 6px 12px; }}
 QFrame#PrintDialog QPushButton#PrintStep {{ padding: 0; font-size: 16px; }}
 QFrame#PermissionPopover QPushButton#PermissionAllow, QFrame#ClearDataDialog QPushButton#ClearDataConfirm, QFrame#PrintDialog QPushButton#PrintConfirm {{
     background: {p['accent']}; color: {p['surface']}; border: 1px solid {p['accent']};

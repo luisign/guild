@@ -978,12 +978,13 @@ class MainWindow(QMainWindow):
         area = self.content.geometry()
         self.panel_scrim.setGeometry(self._body.rect())
         self.panel_scrim.raise_()
-        dialog.fit_to(area.width() - 24 + dialog._pad * 2)
+        dialog.fit_to(area.width() - 24 + dialog._pad * 2, area.height() - 32 + dialog._pad * 2)
         dialog.move(area.center().x() - dialog.width() // 2, area.top() + 24 - dialog._pad)
         dialog.raise_()
 
     def _confirm_clear_data(self) -> None:
-        failed = DataCleaner(self.page.profile(), self._storage).clear()
+        dialog = self.clear_dialog
+        failed = DataCleaner(self.page.profile(), self._storage).clear(dialog.kinds, dialog.period)
         self.clear_dialog.show_result(failed)
         self._place_clear_dialog()
         self.clear_dialog.focus_default()
