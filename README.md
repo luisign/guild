@@ -10,6 +10,24 @@ Every page you open becomes a node on a map, connected to the page it came from.
 - The system libraries used by Qt WebEngine
 - PySide6 6.12.1 (installed by `requirements.txt`)
 
+## Quick install
+ 
+If you prefer one command, `install.sh` does the steps of the next section for you:
+ 
+```bash
+bash install.sh
+```
+
+It checks your Python version, creates a `venv` folder inside the project, installs `requirements.txt`, checks that Qt WebEngine loads, and adds Guild to your application menu. It is safe to run again.
+ 
+```bash
+bash install.sh --no-menu     # do not touch the application menu
+bash install.sh --uninstall   # remove the menu entry and icons (the project, venv, and your data stay)
+PYTHON=python3.12 bash install.sh   # use a specific Python
+```
+
+When it finishes, open Guild from the application menu or run `venv/bin/python main.py`. If you move the project folder, run `bash install.sh` again so the menu entry points to the new place.
+
 ## Running
 
 ```bash
