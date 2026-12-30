@@ -20,10 +20,10 @@ def snap(*pages, active=None):
 def page(page_id, parent_id=None, url="https://a.com", title="A", x=1.0, y=2.0, order=None):
     return SessionPage(page_id, parent_id, url, title, x, y, page_id if order is None else order)
 
-def test_a_new_database_has_all_the_tables_and_schema_version_three(db, tmp_path):
-    assert db.schema_version == 3
+def test_a_new_database_has_all_the_tables_and_schema_version_four(db, tmp_path):
+    assert db.schema_version == 4
     names = {r[0] for r in raw(tmp_path / "guild.db").execute("SELECT name FROM sqlite_master WHERE type='table'")}
-    assert {"visits", "bookmarks", "sessions", "session_pages", "typed_inputs", "collections", "collection_pages"} <= names
+    assert {"visits", "bookmarks", "sessions", "session_pages", "typed_inputs", "collections", "collection_pages", "logins"} <= names
     indexes = {r[0] for r in raw(tmp_path / "guild.db").execute("SELECT name FROM sqlite_master WHERE type='index'")}
     assert "idx_typed_inputs_typed_at" in indexes
 
@@ -44,7 +44,12 @@ def test_reopening_keeps_data_and_does_not_migrate_again(tmp_path, monkeypatch):
     monkeypatch.setattr(
         storage_module,
         "MIGRATIONS",
-        (lambda conn: calls.append(1), lambda conn: calls.append(2), lambda conn: calls.append(3)),
+        (
+            lambda conn: calls.append(1),
+            lambda conn: calls.append(2),
+            lambda conn: calls.append(3),
+            lambda conn: calls.append(4),
+        ),
     )
     second = Storage(tmp_path / "g.db")
     assert calls == []
@@ -57,18 +62,18 @@ def test_pending_migrations_run_in_order_and_keep_existing_data(tmp_path, monkey
     first.close()
     order = []
 
-    def to_4(conn):
-        order.append(4)
-        conn.execute("ALTER TABLE visits ADD COLUMN note TEXT NOT NULL DEFAULT ''")
-
     def to_5(conn):
         order.append(5)
+        conn.execute("ALTER TABLE visits ADD COLUMN note TEXT NOT NULL DEFAULT ''")
+
+    def to_6(conn):
+        order.append(6)
         conn.execute("CREATE TABLE extra (id INTEGER PRIMARY KEY)")
 
-    monkeypatch.setattr(storage_module, "MIGRATIONS", storage_module.MIGRATIONS + (to_4, to_5))
+    monkeypatch.setattr(storage_module, "MIGRATIONS", storage_module.MIGRATIONS + (to_5, to_6))
     store = Storage(tmp_path / "g.db")
-    assert order == [4, 5]
-    assert store.schema_version == 5
+    assert order == [5, 6]
+    assert store.schema_version == 6
     assert store._conn.execute("SELECT url, note FROM visits").fetchall() == [("https://a.com", "")]
     store.close()
 
@@ -85,7 +90,7 @@ def test_a_failing_migration_leaves_the_database_untouched(tmp_path, monkeypatch
     with pytest.raises(RuntimeError):
         Storage(tmp_path / "g.db")
     connection = raw(tmp_path / "g.db")
-    assert connection.execute("PRAGMA user_version").fetchone()[0] == 3
+    assert connection.execute("PRAGMA user_version").fetchone()[0] == 4
     assert connection.execute("SELECT name FROM sqlite_master WHERE name='half_done'").fetchone() is None
     assert connection.execute("SELECT COUNT(*) FROM visits").fetchone()[0] == 1
 
@@ -106,7 +111,7 @@ def test_a_database_from_a_newer_guild_is_refused_and_left_alone(tmp_path):
 def test_any_version_above_the_known_ones_is_refused(tmp_path):
     path = tmp_path / "g.db"
     Storage(path).close()
-    for version in (4, 5, 6, 7):
+    for version in (5, 6, 7, 8):
         connection = raw(path)
         connection.execute(f"PRAGMA user_version = {version}")
         connection.commit()
@@ -452,7 +457,7 @@ def test_a_version_one_database_gains_the_newer_tables_and_keeps_its_data(tmp_pa
     connection.commit()
     connection.close()
     store = Storage(path)
-    assert store.schema_version == 3
+    assert store.schema_version == 4
     assert [v.url for v in store.visits()] == ["https://a.com"]
     assert [b.url for b in store.bookmarks()] == ["https://a.com"]
     assert store.typed() == []
@@ -473,7 +478,7 @@ def test_a_version_two_database_gains_the_collection_tables_and_keeps_its_data(t
     connection.commit()
     connection.close()
     store = Storage(path)
-    assert store.schema_version == 3
+    assert store.schema_version == 4
     assert store.typed() == ["x"]
     assert store.collections() == []
     store.close()
@@ -482,3 +487,91 @@ def test_typed_text_with_quotes_and_percent_signs_is_stored_literally(db):
     db.add_typed("50% 'off' \"x\"; DROP TABLE visits", when=1)
     assert db.typed() == ["50% 'off' \"x\"; DROP TABLE visits"]
     assert db.visits() == []
+
+def test_a_login_is_saved_with_its_site_username_and_time(db):
+    saved = db.add_login("https://a.com", "alice", when=100)
+    assert (saved.origin, saved.username, saved.saved_at) == ("https://a.com", "alice", 100)
+    assert saved.id > 0
+    assert db.login("https://a.com", "alice") == saved
+    assert db.logins() == [saved]
+
+def test_saving_the_same_login_again_refreshes_the_time_and_keeps_one_row(db):
+    first = db.add_login("https://a.com", "alice", when=100)
+    again = db.add_login("https://a.com", "alice", when=500)
+    assert again.id == first.id and again.saved_at == 500
+    assert len(db.logins()) == 1
+
+def test_logins_differ_by_site_and_by_exact_username(db):
+    db.add_login("https://a.com", "alice", when=1)
+    db.add_login("https://a.com", "Alice", when=2)
+    db.add_login("https://b.com", "alice", when=3)
+    db.add_login("https://a.com:8443", "alice", when=4)
+    assert len(db.logins()) == 4
+    assert db.login("https://a.com", "ALICE") is None
+
+def test_logins_come_newest_first_and_can_be_filtered_by_site(db):
+    db.add_login("https://a.com", "old", when=1)
+    db.add_login("https://b.com", "other", when=2)
+    db.add_login("https://a.com", "tie-one", when=3)
+    db.add_login("https://a.com", "tie-two", when=3)
+    assert [login.username for login in db.logins()] == ["tie-two", "tie-one", "other", "old"]
+    assert [login.username for login in db.logins("https://a.com")] == ["tie-two", "tie-one", "old"]
+    assert db.logins("https://c.com") == []
+
+def test_a_login_can_be_deleted_once(db):
+    db.add_login("https://a.com", "alice", when=1)
+    db.add_login("https://a.com", "bob", when=2)
+    assert db.delete_login("https://a.com", "alice") is True
+    assert db.delete_login("https://a.com", "alice") is False
+    assert [login.username for login in db.logins()] == ["bob"]
+
+def test_login_text_with_quotes_and_percent_signs_is_stored_literally(db):
+    name = "50% 'off' \"x\"; DROP TABLE logins"
+    db.add_login("https://a.com", name, when=1)
+    assert db.login("https://a.com", name).username == name
+    assert len(db.logins()) == 1
+
+def test_logins_survive_reopening_the_database(tmp_path):
+    first = Storage(tmp_path / "g.db")
+    first.add_login("https://a.com", "alice", when=7)
+    first.close()
+    second = Storage(tmp_path / "g.db")
+    assert [(login.origin, login.username, login.saved_at) for login in second.logins()] == [("https://a.com", "alice", 7)]
+    second.close()
+
+def test_clearing_visits_typed_text_and_the_session_keeps_the_logins(db):
+    db.add_login("https://a.com", "alice", when=1)
+    db.add_visit("https://a.com", "A", when=1)
+    db.add_typed("x", when=1)
+    db.save_session(snap(page(1)))
+    db.clear_visits()
+    db.clear_visits_since(0)
+    db.clear_typed()
+    db.clear_typed_since(0)
+    db.clear_session()
+    assert [login.username for login in db.logins()] == ["alice"]
+
+def test_a_version_three_database_gains_the_logins_table_and_keeps_its_data(tmp_path):
+    path = tmp_path / "g.db"
+    connection = raw(path)
+    for migrate in storage_module.MIGRATIONS[:3]:
+        migrate(connection)
+    connection.execute("PRAGMA user_version = 3")
+    connection.execute("INSERT INTO visits (title, url, visited_at) VALUES ('A', 'https://a.com', 1)")
+    connection.commit()
+    connection.close()
+    store = Storage(path)
+    assert store.schema_version == 4
+    assert [v.url for v in store.visits()] == ["https://a.com"]
+    assert store.logins() == []
+    store.add_login("https://a.com", "alice", when=1)
+    assert len(store.logins()) == 1
+    store.close()
+
+def test_the_null_storage_keeps_no_logins():
+    null = NullStorage()
+    saved = null.add_login("https://a.com", "alice", when=5)
+    assert (saved.origin, saved.username, saved.saved_at) == ("https://a.com", "alice", 5)
+    assert null.logins() == [] and null.logins("https://a.com") == []
+    assert null.login("https://a.com", "alice") is None
+    assert null.delete_login("https://a.com", "alice") is False

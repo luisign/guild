@@ -102,10 +102,15 @@ def test_only_the_expected_texts_are_identical_to_portuguese(code):
     assert same == IDENTICAL_TO_PORTUGUESE[code]
 
 @pytest.mark.parametrize("code", LANGUAGES)
-def test_the_catalog_has_no_html_outside_the_permission_message(code):
+def test_the_catalog_has_no_html_outside_the_popover_messages(code):
+    bold = ("login.save", "login.update", "login.failed")
     for key, text in CATALOGS[code].items():
         if key == "permission.message":
             assert text.startswith("<b>{origin}</b> ")
+        elif key in bold:
+            assert "<b>{username}</b>" in text and "<b>{site}</b>" in text, key
+            plain = text.replace("<b>{username}</b>", "").replace("<b>{site}</b>", "")
+            assert "<" not in plain and ">" not in plain, key
         else:
             assert "<" not in text and ">" not in text, key
 
