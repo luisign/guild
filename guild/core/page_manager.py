@@ -10,6 +10,7 @@ from guild.core.navigation_graph import NavigationGraph
 from guild.core.permissions import PermissionQueue
 from guild.core.session import SessionPage, SessionSnapshot
 from guild.ui.browser_page import BrowserPage
+from guild.ui.login_bridge import LoginBridge
 from guild.ui.web_view import GuildWebView
 from guild.utils.constants import BLANK_URL
 
@@ -21,6 +22,7 @@ class _Entry:
     icon: QIcon = field(default_factory=QIcon)
     pending_url: str | None = None
     restored_url: str | None = None
+    logins: LoginBridge | None = None
 
 class PageManager(QObject):
     active_changed = Signal(int, object)
@@ -44,10 +46,13 @@ class PageManager(QObject):
     fullscreen_requested = Signal(int, object)
     print_requested = Signal(int)
     inspect_requested = Signal(int)
+    login_form_seen = Signal(int)
+    login_submitted = Signal(int, str, str, str)
 
-    def __init__(self, profile: QWebEngineProfile | None = None, parent: QObject | None = None):
+    def __init__(self, profile: QWebEngineProfile | None = None, parent: QObject | None = None, logins: bool = False):
         super().__init__(parent)
         self._profile = profile
+        self._logins = logins
         self.graph = NavigationGraph()
         self.permissions = PermissionQueue(self)
         self.stack = QStackedWidget()
@@ -80,6 +85,10 @@ class PageManager(QObject):
 
     def view_of(self, node_id: int) -> QWebEngineView:
         return self._entries[node_id].view
+
+    def login_bridge_of(self, node_id: int) -> LoginBridge | None:
+        entry = self._entries.get(node_id)
+        return None if entry is None else entry.logins
 
     def page_of(self, node_id: int) -> BrowserPage:
         return self._entries[node_id].page
@@ -259,7 +268,19 @@ class PageManager(QObject):
         page.windowCloseRequested.connect(
             lambda i=node_id: QTimer.singleShot(0, self, partial(self.close_page, i))
         )
+        if self._logins:
+            entry.logins = LoginBridge(page)
+            entry.logins.form_seen.connect(partial(self._on_login_form_seen, node_id))
+            entry.logins.login_submitted.connect(partial(self._on_login_submitted, node_id))
         return entry
+
+    def _on_login_form_seen(self, node_id: int) -> None:
+        if node_id in self._entries:
+            self.login_form_seen.emit(node_id)
+
+    def _on_login_submitted(self, node_id: int, origin: str, username: str, password: str) -> None:
+        if node_id in self._entries:
+            self.login_submitted.emit(node_id, origin, username, password)
 
     def _on_search_requested(self, node_id: int, text: str) -> None:
         if node_id in self._entries:

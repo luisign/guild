@@ -16,6 +16,7 @@ from guild.core.map_collections import (
     name_key,
     validate_name,
 )
+from guild.core.logins import Login
 from guild.core.session import SessionPage, SessionSnapshot, cleaned, finite
 
 logger = logging.getLogger("guild.storage")
@@ -110,7 +111,18 @@ def _migrate_to_3(conn: sqlite3.Connection) -> None:
     for statement in statements:
         conn.execute(statement)
 
-MIGRATIONS = (_migrate_to_1, _migrate_to_2, _migrate_to_3)
+def _migrate_to_4(conn: sqlite3.Connection) -> None:
+    conn.execute(
+        """CREATE TABLE logins (
+            id INTEGER PRIMARY KEY,
+            origin TEXT NOT NULL,
+            username TEXT NOT NULL,
+            saved_at INTEGER NOT NULL,
+            UNIQUE (origin, username)
+        )"""
+    )
+
+MIGRATIONS = (_migrate_to_1, _migrate_to_2, _migrate_to_3, _migrate_to_4)
 
 def _escape_like(text: str) -> str:
     return text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
@@ -261,6 +273,42 @@ class Storage:
     def clear_typed_since(self, since: int) -> int:
         with self._transaction() as conn:
             return conn.execute("DELETE FROM typed_inputs WHERE typed_at >= ?", (since,)).rowcount
+
+    def add_login(self, origin: str, username: str, when: int | None = None) -> Login:
+        stamp = int(time.time() if when is None else when)
+        with self._transaction() as conn:
+            conn.execute(
+                "INSERT INTO logins (origin, username, saved_at) VALUES (?, ?, ?) "
+                "ON CONFLICT (origin, username) DO UPDATE SET saved_at = excluded.saved_at",
+                (origin, username, stamp),
+            )
+            row = conn.execute(
+                "SELECT id, origin, username, saved_at FROM logins WHERE origin = ? AND username = ?",
+                (origin, username),
+            ).fetchone()
+        return Login(*row)
+
+    def login(self, origin: str, username: str) -> Login | None:
+        row = self._conn.execute(
+            "SELECT id, origin, username, saved_at FROM logins WHERE origin = ? AND username = ?",
+            (origin, username),
+        ).fetchone()
+        return None if row is None else Login(*row)
+
+    def logins(self, origin: str | None = None) -> list[Login]:
+        sql = "SELECT id, origin, username, saved_at FROM logins"
+        params: tuple = ()
+        if origin is not None:
+            sql += " WHERE origin = ?"
+            params = (origin,)
+        sql += " ORDER BY saved_at DESC, id DESC"
+        return [Login(*row) for row in self._conn.execute(sql, params)]
+
+    def delete_login(self, origin: str, username: str) -> bool:
+        with self._transaction() as conn:
+            return conn.execute(
+                "DELETE FROM logins WHERE origin = ? AND username = ?", (origin, username)
+            ).rowcount > 0
 
     def save_session(self, snapshot: SessionSnapshot) -> None:
         with self._transaction() as conn:
@@ -443,6 +491,18 @@ class NullStorage:
 
     def clear_typed_since(self, since: int) -> int:
         return 0
+
+    def add_login(self, origin: str, username: str, when: int | None = None) -> Login:
+        return Login(0, origin, username, int(time.time() if when is None else when))
+
+    def login(self, origin: str, username: str) -> Login | None:
+        return None
+
+    def logins(self, origin: str | None = None) -> list[Login]:
+        return []
+
+    def delete_login(self, origin: str, username: str) -> bool:
+        return False
 
     def save_session(self, snapshot: SessionSnapshot) -> None:
         return None
