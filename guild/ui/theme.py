@@ -267,6 +267,8 @@ QFrame#ListPanel QLineEdit {{
 QFrame#ListPanel QLineEdit:focus {{ border: 1px solid {p['accent']}; }}
 QFrame#ListPanel QLabel#PanelHeading {{ font-size: 14px; font-weight: 600; padding-left: 2px; }}
 QFrame#ListPanel QLabel#PanelEmpty {{ color: {p['text_secondary']}; padding: 28px 18px; }}
+QFrame#ListPanel QLabel#PanelNote {{ color: {p['text_secondary']}; font-size: 12px; padding: 0 4px; }}
+QFrame#ListPanel QLabel#PanelNote[failed="true"] {{ color: {p['error']}; }}
 QFrame#ListPanel QToolButton#PanelTextButton {{ padding: 4px 9px; font-size: 12px; color: {p['text_secondary']}; }}
 QFrame#ListPanel QToolButton#PanelTextButton[confirming="true"] {{ color: {p['error']}; font-weight: 600; }}
 QFrame#ListPanel QToolButton#PanelTextButton:disabled {{ color: {p['icon_disabled']}; }}

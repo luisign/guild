@@ -97,6 +97,7 @@ class ChoiceRow(QWidget):
 class SettingsDialog(GlassFrame):
     dismissed = Signal()
     clear_data_requested = Signal()
+    logins_requested = Signal()
 
     def __init__(
         self,
@@ -104,6 +105,7 @@ class SettingsDialog(GlassFrame):
         private: bool = False,
         parent=None,
         choose_folder: Callable[[QWidget | None, Path], str | None] = pick_folder,
+        logins: bool | None = None,
     ):
         super().__init__(parent, radius=14.0, solid=True)
         self.setObjectName("SettingsDialog")
@@ -130,6 +132,12 @@ class SettingsDialog(GlassFrame):
         self.clear_button.setEnabled(not private)
         if private:
             self.clear_button.setToolTip(tr("settings.privacy.clear_private_tip"))
+        self.logins_button = self._button(tr("settings.privacy.logins"))
+        self.logins_button.setEnabled(not private if logins is None else logins)
+        if private:
+            self.logins_button.setToolTip(tr("settings.privacy.clear_private_tip"))
+        elif not self.logins_button.isEnabled():
+            self.logins_button.setToolTip(tr("panel.unavailable"))
         self.close_button = self._button(tr("settings.close"))
 
         folder_buttons = QHBoxLayout()
@@ -137,9 +145,13 @@ class SettingsDialog(GlassFrame):
         folder_buttons.addWidget(self.folder_button)
         folder_buttons.addWidget(self.folder_reset_button)
         folder_buttons.addStretch(1)
-        privacy = QHBoxLayout()
-        privacy.addWidget(self.clear_button)
-        privacy.addStretch(1)
+        privacy = QVBoxLayout()
+        privacy.setSpacing(6)
+        for button in (self.clear_button, self.logins_button):
+            line = QHBoxLayout()
+            line.addWidget(button)
+            line.addStretch(1)
+            privacy.addLayout(line)
 
         self.body = QWidget()
         self.body.setObjectName("SettingsBody")
@@ -198,6 +210,7 @@ class SettingsDialog(GlassFrame):
         self.folder_button.clicked.connect(self._pick_folder)
         self.folder_reset_button.clicked.connect(self._reset_folder)
         self.clear_button.clicked.connect(self.clear_data_requested)
+        self.logins_button.clicked.connect(self.logins_requested)
         self.close_button.clicked.connect(self.dismissed)
         self._settings.changed.connect(self._on_settings_changed)
         self.refresh()

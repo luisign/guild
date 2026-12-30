@@ -59,6 +59,7 @@ from guild.ui.find_bar import FindBar
 from guild.ui.history_panel import HistoryPanel
 from guild.ui.list_panel import PanelScrim
 from guild.ui.login_card import LoginCard
+from guild.ui.logins_panel import LoginsPanel
 from guild.ui.map_button import MapButton
 from guild.ui.map_choice_dialog import MapChoiceDialog
 from guild.ui.map_view import MapView
@@ -161,13 +162,13 @@ class MainWindow(QMainWindow):
         self.setWindowTitle(self._base_title())
         self.resize(round(DEFAULT_WIDTH / scaling.active()), round(DEFAULT_HEIGHT / scaling.active()))
 
+        self._vault = vault if vault is not None else VaultWorker(UnavailableVault(), self, threaded=False)
         self.manager = PageManager(profile, self, logins=self._logins_enabled)
         self.map_tracker = MapTracker(self.manager, self)
         self._build_ui()
         self._connect_signals()
         if self._logins_enabled:
-            worker = vault if vault is not None else VaultWorker(UnavailableVault(), self, threaded=False)
-            self.logins = LoginController(self.manager, self._storage, worker, self)
+            self.logins = LoginController(self.manager, self._storage, self._vault, self)
             self.logins.offer_changed.connect(lambda i: self._if_active(i, self._sync_permission_popover))
         self._install_shortcuts()
         self.history_recorder = HistoryRecorder(self.manager, self._storage, self) if self._storage.persistent else None
@@ -312,14 +313,15 @@ class MainWindow(QMainWindow):
             self._storage, central, tr("window.private_bookmarks") if self._private else None
         )
         self.collections_panel = CollectionsPanel(self._storage, central)
-        self._panels = (self.history_panel, self.bookmarks_panel, self.collections_panel)
+        self.logins_panel = LoginsPanel(self._storage, self._vault, central)
+        self._panels = (self.history_panel, self.bookmarks_panel, self.collections_panel, self.logins_panel)
         self.collections_menu = CollectionsMenu(central)
         self.name_dialog = CollectionNameDialog(central)
         self.choice_dialog = MapChoiceDialog(central)
         self.find_bar = FindBar(central)
         self.suggestions = AddressSuggestions(central)
         self.clear_dialog = ClearDataDialog(central)
-        self.settings_dialog = SettingsDialog(self.settings, self._private, central)
+        self.settings_dialog = SettingsDialog(self.settings, self._private, central, logins=self._logins_enabled)
         self.print_dialog = PrintDialog(central)
         self.permission_popover = PermissionPopover(central)
         self.login_card = LoginCard(central)
@@ -417,9 +419,10 @@ class MainWindow(QMainWindow):
         self.clear_dialog.dismissed.connect(self.close_clear_dialog)
         self.settings_dialog.dismissed.connect(self.close_settings_dialog)
         self.settings_dialog.clear_data_requested.connect(self.open_clear_data_dialog)
+        self.settings_dialog.logins_requested.connect(self.open_logins)
         self.print_dialog.confirmed.connect(self._confirm_print)
         self.print_dialog.dismissed.connect(self.close_print_dialog)
-        for panel in (self.history_panel, self.bookmarks_panel):
+        for panel in (self.history_panel, self.bookmarks_panel, self.logins_panel):
             panel.open_requested.connect(self._open_from_panel)
             panel.close_requested.connect(self.dismiss_panels)
             panel.closed.connect(self._on_panel_closed)
@@ -1492,6 +1495,11 @@ class MainWindow(QMainWindow):
 
     def open_bookmarks(self) -> None:
         self._open_panel(self.bookmarks_panel)
+
+    def open_logins(self) -> None:
+        if not self._logins_enabled:
+            return
+        self._open_panel(self.logins_panel)
 
     def toggle_history(self) -> None:
         if self.history_panel.isVisible():
