@@ -6,8 +6,10 @@ def main() -> int:
     from PySide6.QtWidgets import QApplication
 
     from guild.core import paths
+    from guild.core.logins import system_vault
     from guild.core.settings import Settings, settings_path
     from guild.core.storage import open_storage
+    from guild.core.vault_worker import VaultWorker
     from guild.ui.app_identity import apply_identity
     from guild.ui import language, scaling
     from guild.ui.browser_profile import create_normal_profile
@@ -30,12 +32,14 @@ def main() -> int:
     storage = open_storage(paths.database_path())
     profile = create_normal_profile(app)
 
-    windows = WindowManager(profile=profile, storage=storage, settings=settings)
+    vault = VaultWorker(system_vault(), app)
+    windows = WindowManager(profile=profile, storage=storage, settings=settings, vault=vault)
     app.aboutToQuit.connect(windows.flush_session)
     windows.open_window(start_url)
     code = app.exec()
 
     windows.shutdown()
+    vault.shutdown()
     storage.close()
     return code
 
