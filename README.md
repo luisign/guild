@@ -21,12 +21,14 @@ bash install.sh
 It checks your Python version, creates a `venv` folder inside the project, installs `requirements.txt`, checks that Qt WebEngine loads, and adds Guild to your application menu. It is safe to run again.
  
 ```bash
-bash install.sh --no-menu     # do not touch the application menu
-bash install.sh --uninstall   # remove the menu entry and icons (the project, venv, and your data stay)
+bash install.sh --no-menu           # do not touch the application menu
+bash install.sh --uninstall         # remove the menu entry and icons (the project, venv, and your data stay)
 PYTHON=python3.12 bash install.sh   # use a specific Python
 ```
 
 When it finishes, open Guild from the application menu or run `venv/bin/python main.py`. If you move the project folder, run `bash install.sh` again so the menu entry points to the new place.
+
+Use the `venv` Python (or the menu entry), not the system one: a plain `python3 main.py` fails with `No module named 'PySide6'`, because the dependencies are installed inside `venv`.
 
 ## Running
 
