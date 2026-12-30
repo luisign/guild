@@ -3,7 +3,7 @@ import pytest
 
 pytest.importorskip("PySide6.QtWebEngineWidgets")
 
-from PySide6.QtCore import QUrl
+from PySide6.QtCore import QUrl, Qt
 from PySide6.QtTest import QSignalSpy, QTest
 from shiboken6 import delete as delete_qobject
 from guild.core import login_controller
@@ -44,6 +44,8 @@ class Backend:
         self.writes = 0
         self.fail_reads = False
         self.fail_writes = False
+        self.fail_deletes = False
+        self.deletes = 0
 
     def set_password(self, service, username, password):
         self.writes += 1
@@ -56,6 +58,12 @@ class Backend:
         if self.fail_reads:
             raise RuntimeError("não leu")
         return self.data.get((service, username))
+
+    def delete_password(self, service, username):
+        self.deletes += 1
+        if self.fail_deletes:
+            raise RuntimeError("não apagou")
+        del self.data[(service, username)]
 
 class GatedBackend(Backend):
     def __init__(self):
@@ -582,3 +590,41 @@ def test_a_stale_wait_does_not_touch_a_newer_login(make_env):
     old.polls = login_controller.MAX_POLLS
     controller._poll(env.node, old)
     assert controller._candidates.get(env.node) is new
+
+def click_remove_row(panel, row):
+    zone = panel.list.remove_zone(row)
+    QTest.mouseClick(panel.list.viewport(), Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, zone.center())
+
+def test_a_saved_login_shows_up_in_the_panel_and_its_removal_stops_the_filling(make_env, fills):
+    env = make_env()
+    log_in(env)
+    wait_for_offer(env)
+    env.window.login_card.accept_button.click()
+    assert wait_until(lambda: env.storage.logins())
+    env.window.open_logins()
+    panel = env.window.logins_panel
+    assert [(row.title, row.subtitle, row.url) for row in panel.rows] == [("localhost:" + env.origin.rsplit(":", 1)[1], "alice", env.origin)]
+    click_remove_row(panel, 0)
+    click_remove_row(panel, 0)
+    assert wait_until(lambda: env.storage.logins() == [])
+    assert env.backend.data == {}
+    assert env.backend.deletes == 1
+    env.window.dismiss_panels()
+    open_page(env)
+    QTest.qWait(600)
+    assert fills == [] and password_field(env) == ""
+
+def test_a_login_whose_removal_fails_in_the_keyring_is_kept_and_still_fills(make_env, fills):
+    env = make_env()
+    env.seed("alice", "s3cret")
+    env.backend.fail_deletes = True
+    env.window.open_logins()
+    panel = env.window.logins_panel
+    click_remove_row(panel, 0)
+    click_remove_row(panel, 0)
+    assert wait_until(lambda: panel.note.isVisible())
+    assert len(env.storage.logins()) == 1
+    assert env.backend.data == {env.key(): "s3cret"}
+    env.window.dismiss_panels()
+    env.window.navigate(f"{env.base}/login.html")
+    assert wait_until(lambda: password_field(env) == "s3cret", 10000)

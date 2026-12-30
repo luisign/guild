@@ -39,12 +39,12 @@ def chosen():
 def make_dialog(app, settings, chosen):
     made = []
 
-    def make(private=False):
+    def make(private=False, logins=None):
         def choose(parent, start):
             chosen["calls"].append((parent, start))
             return chosen["answer"]
 
-        widget = SettingsDialog(settings, private, choose_folder=choose)
+        widget = SettingsDialog(settings, private, choose_folder=choose, logins=logins)
         made.append(widget)
         return widget
 
@@ -198,6 +198,35 @@ def test_a_private_window_cannot_clear_data_from_here(make_dialog):
     click(private.clear_button)
     assert requested == []
 
+def test_saved_passwords_are_requested_from_the_privacy_button(dialog):
+    dialog.show()
+    requested = record(dialog.logins_requested)
+    assert dialog.logins_button.text() == tr("settings.privacy.logins")
+    click(dialog.logins_button)
+    assert len(requested) == 1
+
+def test_a_private_window_cannot_open_the_saved_passwords(make_dialog):
+    private = make_dialog(private=True)
+    private.show()
+    requested = record(private.logins_requested)
+    assert not private.logins_button.isEnabled()
+    assert private.logins_button.toolTip() == tr("settings.privacy.clear_private_tip")
+    click(private.logins_button)
+    assert requested == []
+
+def test_a_normal_window_can_open_the_saved_passwords_and_has_no_tip(dialog):
+    assert dialog.logins_button.isEnabled()
+    assert dialog.logins_button.toolTip() == ""
+
+def test_a_window_without_saved_passwords_disables_the_button_with_a_tip(make_dialog):
+    off = make_dialog(logins=False)
+    off.show()
+    requested = record(off.logins_requested)
+    assert not off.logins_button.isEnabled()
+    assert off.logins_button.toolTip() == tr("panel.unavailable")
+    click(off.logins_button)
+    assert requested == []
+
 def test_a_normal_window_can_clear_data_and_has_no_tip(dialog):
     assert dialog.clear_button.isEnabled()
     assert dialog.clear_button.toolTip() == ""
@@ -277,6 +306,7 @@ def test_nothing_is_clipped_and_the_height_fits_exactly(dialog, settings, tmp_pa
         dialog.folder_label,
         dialog.folder_button,
         dialog.clear_button,
+        dialog.logins_button,
         dialog.close_button,
     ]
     if custom:
@@ -366,6 +396,7 @@ def test_scrolling_reaches_every_control_when_the_space_is_short(dialog, setting
         "search": dialog.search_row,
         "folder": dialog.folder_button,
         "clear": dialog.clear_button,
+        "logins": dialog.logins_button,
     }
     steps = list(range(0, bar.maximum(), max(1, bar.pageStep() // 2))) + [bar.maximum()]
     for value in steps:
@@ -437,5 +468,5 @@ def test_the_dialog_uses_the_default_picker_when_none_is_given(app, settings):
 
 def test_every_button_is_a_push_button_that_never_becomes_the_default(dialog):
     buttons = dialog.findChildren(QPushButton)
-    assert len(buttons) == 2 + 3 + 3 + 3 + 3 + 4
+    assert len(buttons) == 2 + 3 + 3 + 3 + 3 + 4 + 1
     assert all(not button.autoDefault() for button in buttons)

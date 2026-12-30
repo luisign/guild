@@ -27,6 +27,13 @@ class Backend:
         time.sleep(self.delay)
         return self.data.get((service, username))
 
+    def delete_password(self, service, username):
+        self.threads.append(threading.current_thread())
+        time.sleep(self.delay)
+        if username == "boom":
+            raise RuntimeError("falhou")
+        del self.data[(service, username)]
+
 @pytest.fixture
 def make(app):
     made = []
@@ -137,3 +144,24 @@ def test_an_outcome_reports_whether_it_succeeded():
     assert Outcome(value="x").ok
     assert Outcome().ok
     assert not Outcome(error=RuntimeError("x")).ok
+
+def test_a_password_is_deleted_off_the_main_thread_and_the_answer_comes_back_on_it(make):
+    worker, backend = make()
+    worker.store("https://a.com", "alice", "one", lambda outcome: None)
+    seen = []
+    worker.delete("https://a.com", "alice", lambda outcome: seen.append((outcome, threading.current_thread())))
+    assert wait_until(lambda: len(seen) == 1)
+    assert seen[0][0].ok
+    assert seen[0][1] is threading.main_thread()
+    assert ("Guild https://a.com", "alice") not in backend.data
+    assert all(thread is not threading.main_thread() for thread in backend.threads)
+
+def test_a_failed_delete_arrives_as_an_outcome_with_the_error(make):
+    worker, backend = make()
+    backend.data[("Guild https://a.com", "boom")] = "x"
+    seen = []
+    worker.delete("https://a.com", "boom", seen.append)
+    assert wait_until(lambda: len(seen) == 1)
+    assert not seen[0].ok
+    assert isinstance(seen[0].error, VaultError)
+    assert backend.data[("Guild https://a.com", "boom")] == "x"

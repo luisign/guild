@@ -27,8 +27,16 @@ class FakeBackend:
         self.calls.append(("get", service, username))
         return self.data.get((service, username))
 
+class DeletingBackend(FakeBackend):
+    def delete_password(self, service, username):
+        self.calls.append(("delete", service, username))
+        del self.data[(service, username)]
+
 class BrokenBackend:
     def set_password(self, service, username, password):
+        raise RuntimeError("trancado")
+
+    def delete_password(self, service, username):
         raise RuntimeError("trancado")
 
     def get_password(self, service, username):
@@ -199,3 +207,35 @@ def test_a_missing_keyring_package_leaves_the_vault_unavailable(monkeypatch):
     monkeypatch.setattr(builtins, "__import__", refuse)
     assert logins._backend_classes() == []
     assert isinstance(system_vault(), UnavailableVault)
+
+def test_a_saved_password_can_be_deleted_from_the_vault():
+    backend = DeletingBackend()
+    vault = Vault(backend)
+    vault.store("https://a.com", "alice", "one")
+    vault.store("https://a.com", "bob", "two")
+    vault.delete("https://a.com", "alice")
+    assert vault.read("https://a.com", "alice") is None
+    assert vault.read("https://a.com", "bob") == "two"
+    assert ("delete", "Guild https://a.com", "alice") in backend.calls
+    assert ("delete", "Guild https://a.com", "bob") not in backend.calls
+
+def test_deleting_a_password_that_is_already_gone_is_not_an_error_and_does_not_ask_the_backend_to_delete():
+    backend = DeletingBackend()
+    Vault(backend).delete("https://a.com", "alice")
+    assert [call[0] for call in backend.calls] == ["get"]
+
+def test_a_vault_that_fails_while_deleting_raises_a_vault_error():
+    with pytest.raises(VaultError):
+        Vault(BrokenBackend()).delete("https://a.com", "alice")
+
+def test_a_backend_that_fails_only_on_the_delete_raises_a_vault_error():
+    backend = DeletingBackend()
+    backend.data[("Guild https://a.com", "alice")] = "one"
+    backend.delete_password = lambda service, username: (_ for _ in ()).throw(RuntimeError("negado"))
+    with pytest.raises(VaultError):
+        Vault(backend).delete("https://a.com", "alice")
+    assert backend.data[("Guild https://a.com", "alice")] == "one"
+
+def test_the_unavailable_vault_cannot_delete():
+    with pytest.raises(VaultError):
+        UnavailableVault().delete("https://a.com", "alice")

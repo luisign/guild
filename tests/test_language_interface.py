@@ -206,6 +206,17 @@ def test_the_panels_follow_the_language(build, code):
     assert panel.search.placeholderText() == bookmarks_search
 
 @EVERY_LANGUAGE
+def test_the_saved_passwords_panel_follows_the_language(build, code):
+    window = build(code)
+    window.open_logins()
+    panel = window.logins_panel
+    assert panel.heading_label.text() == CATALOGS[code]["logins.heading"]
+    assert panel.search.placeholderText() == CATALOGS[code]["logins.search"]
+    assert panel.empty_label.text() == CATALOGS[code]["logins.empty"]
+    assert panel.clear_button.text() == CATALOGS[code]["logins.remove_all"]
+    assert panel.clear_button.toolTip() == CATALOGS[code]["logins.remove_all_tip"]
+
+@EVERY_LANGUAGE
 def test_the_unavailable_storage_message_follows_the_language(build, code):
     i18n.set_language(code)
     from guild.ui.bookmarks_panel import BookmarksPanel
@@ -353,6 +364,7 @@ def test_the_settings_dialog_follows_the_language(settings_dialog, code):
     assert dialog.startup_note.text() == NOTES[code]
     assert dialog.close_button.text() == CATALOGS[code]["settings.close"]
     assert dialog.clear_button.text() == CATALOGS[code]["settings.privacy.clear"]
+    assert dialog.logins_button.text() == CATALOGS[code]["settings.privacy.logins"]
     assert dialog.folder_button.text() == CATALOGS[code]["settings.downloads.change"]
 
 @EVERY_LANGUAGE
