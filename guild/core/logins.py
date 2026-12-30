@@ -71,6 +71,15 @@ class Vault:
         except Exception as error:
             raise VaultError(str(error)) from error
 
+    def delete(self, origin: str, username: str) -> None:
+        service = service_of(origin)
+        try:
+            if self._backend.get_password(service, username) is None:
+                return
+            self._backend.delete_password(service, username)
+        except Exception as error:
+            raise VaultError(str(error)) from error
+
 class UnavailableVault:
     available = False
 
@@ -78,6 +87,9 @@ class UnavailableVault:
         raise VaultError("Chaveiro indisponível")
 
     def read(self, origin: str, username: str) -> str | None:
+        raise VaultError("Chaveiro indisponível")
+
+    def delete(self, origin: str, username: str) -> None:
         raise VaultError("Chaveiro indisponível")
 
 def _viable(candidate) -> bool:

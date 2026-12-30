@@ -41,6 +41,9 @@ class VaultWorker(QObject):
     def store(self, origin: str, username: str, password: str, callback: Callable[[Outcome], None]) -> None:
         self._submit(self._vault.store, (origin, username, password), callback)
 
+    def delete(self, origin: str, username: str, callback: Callable[[Outcome], None]) -> None:
+        self._submit(self._vault.delete, (origin, username), callback)
+
     def _submit(self, function, arguments: tuple, callback) -> None:
         self._jobs.put((function, arguments, callback))
         if self._threaded:
