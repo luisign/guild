@@ -10,6 +10,7 @@ from guild.core.session import SessionSnapshot
 from guild.core.session_recorder import SAVE_DELAY_MS, SessionRecorder
 from guild.core.settings import Settings
 from guild.core.storage import NullStorage
+from guild.core.vault_worker import VaultWorker
 from guild.ui.appearance import Appearance
 from guild.ui.browser_profile import create_private_profile
 from guild.ui.main_window import MainWindow
@@ -30,8 +31,10 @@ class WindowManager(QObject):
         save_delay_ms: int = SAVE_DELAY_MS,
         download_folder: Callable[[], Path] | None = None,
         settings: Settings | None = None,
+        vault: VaultWorker | None = None,
     ):
         super().__init__(parent)
+        self._vault = vault
         self._settings = settings if settings is not None else Settings(parent=self)
         self._appearance = Appearance(self._settings, parent=self)
         self._search_template = search_template
@@ -89,6 +92,7 @@ class WindowManager(QObject):
             storage=self._storage,
             download_folder=self._download_folder,
             settings=self._settings,
+            vault=self._vault,
         )
         self._register(window)
         if is_main:

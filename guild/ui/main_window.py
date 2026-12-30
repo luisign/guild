@@ -21,8 +21,10 @@ from PySide6.QtWidgets import (
 )
 
 from guild.core.history_recorder import HistoryRecorder
+from guild.core.login_controller import LoginController
 from guild.core.data_cleaner import DataCleaner
 from guild.core.downloads import DownloadController
+from guild.core.logins import UnavailableVault
 from guild.core.map_collections import (
     MAX_COLLECTIONS,
     CollectionError,
@@ -39,6 +41,7 @@ from guild.core.recent_searches import is_recordable, suggest
 from guild.core.session import SessionSnapshot, snapshot_of
 from guild.core.settings import Settings
 from guild.core.storage import NullStorage
+from guild.core.vault_worker import VaultWorker
 from guild.i18n import tr
 from guild.ui.browser_page import ERROR_CERTIFICATE, ERROR_NETWORK
 from guild.ui import icons, scaling, theme
@@ -55,6 +58,7 @@ from guild.ui.download_toast import DownloadToast
 from guild.ui.find_bar import FindBar
 from guild.ui.history_panel import HistoryPanel
 from guild.ui.list_panel import PanelScrim
+from guild.ui.login_card import LoginCard
 from guild.ui.map_button import MapButton
 from guild.ui.map_choice_dialog import MapChoiceDialog
 from guild.ui.map_view import MapView
@@ -129,6 +133,7 @@ class MainWindow(QMainWindow):
         private: bool = False,
         download_folder: Callable[[], Path] | None = None,
         settings: Settings | None = None,
+        vault: VaultWorker | None = None,
     ):
         super().__init__()
         self.settings = settings if settings is not None else Settings()
@@ -138,6 +143,8 @@ class MainWindow(QMainWindow):
         self._private = private
         self._profile = profile
         self._storage = NullStorage() if private or storage is None else storage
+        self._logins_enabled = not private and self._storage.persistent
+        self.logins: LoginController | None = None
         self._bookmarked = False
         self._address_edited = False
         self._site_fullscreen_node: int | None = None
@@ -154,10 +161,14 @@ class MainWindow(QMainWindow):
         self.setWindowTitle(self._base_title())
         self.resize(round(DEFAULT_WIDTH / scaling.active()), round(DEFAULT_HEIGHT / scaling.active()))
 
-        self.manager = PageManager(profile, self)
+        self.manager = PageManager(profile, self, logins=self._logins_enabled)
         self.map_tracker = MapTracker(self.manager, self)
         self._build_ui()
         self._connect_signals()
+        if self._logins_enabled:
+            worker = vault if vault is not None else VaultWorker(UnavailableVault(), self, threaded=False)
+            self.logins = LoginController(self.manager, self._storage, worker, self)
+            self.logins.offer_changed.connect(lambda i: self._if_active(i, self._sync_permission_popover))
         self._install_shortcuts()
         self.history_recorder = HistoryRecorder(self.manager, self._storage, self) if self._storage.persistent else None
 
@@ -311,6 +322,7 @@ class MainWindow(QMainWindow):
         self.settings_dialog = SettingsDialog(self.settings, self._private, central)
         self.print_dialog = PrintDialog(central)
         self.permission_popover = PermissionPopover(central)
+        self.login_card = LoginCard(central)
         self.download_toast = DownloadToast(central)
         self.content.installEventFilter(self)
         self.address_field.installEventFilter(self)
@@ -427,6 +439,8 @@ class MainWindow(QMainWindow):
         self.choice_dialog.dismissed.connect(self.close_choice_dialog)
         self.map_tracker.changed.connect(self._sync_collections_menu)
         self.permission_popover.decided.connect(self._answer_permission)
+        self.login_card.accepted.connect(self._accept_login)
+        self.login_card.declined.connect(self._decline_login)
         self.devtools_panel.close_requested.connect(self.close_devtools)
         self.devtools_panel.width_requested.connect(self._on_devtools_width)
         self.devtools_panel.link_requested.connect(self._on_devtools_link)
@@ -604,6 +618,8 @@ class MainWindow(QMainWindow):
     def closeEvent(self, event) -> None:
         super().closeEvent(event)
         if event.isAccepted():
+            if self.logins is not None:
+                self.logins.close()
             self.close_devtools(focus_page=False)
             self.downloads.cancel_all()
             self.printing.cancel_all()
@@ -820,6 +836,10 @@ class MainWindow(QMainWindow):
         self.view.setFocus()
 
     def _sync_permission_popover(self) -> None:
+        self._sync_permission_card()
+        self._sync_login_card()
+
+    def _sync_permission_card(self) -> None:
         node_id = self.manager.current_id
         permission = None if node_id is None else self.manager.permissions.current(node_id)
         if permission is None or self.in_map_mode or self.visible_panel is not None or self.visible_dialog is not None:
@@ -839,6 +859,43 @@ class MainWindow(QMainWindow):
         left = self.address_field.mapTo(self._body, QPoint(0, 0)).x() if self.top_bar.isVisible() else 12
         popover.fit_to(self._body.width() - left - 8)
         popover.move(max(0, left - popover._pad), self.content.geometry().top() - popover._pad + 4)
+
+    def _sync_login_card(self) -> None:
+        node_id = self.manager.current_id
+        offer = None if node_id is None or self.logins is None else self.logins.offer(node_id)
+        blocked = (
+            self.in_map_mode
+            or self.visible_panel is not None
+            or self.visible_dialog is not None
+            or self.permission_popover.isVisible()
+        )
+        if offer is None or blocked:
+            self.login_card.hide()
+            return
+        self.login_card.show_offer(offer)
+        self._place_login_card()
+        self.login_card.show()
+        self.login_card.raise_()
+
+    def _place_login_card(self) -> None:
+        card = self.login_card
+        left = self.address_field.mapTo(self._body, QPoint(0, 0)).x() if self.top_bar.isVisible() else 12
+        card.fit_to(self._body.width() - left - 8)
+        card.move(max(0, left - card._pad), self.content.geometry().top() - card._pad + 4)
+
+    def _accept_login(self) -> None:
+        node_id = self.manager.current_id
+        if node_id is not None and self.logins is not None:
+            self.logins.accept(node_id)
+        if not self.in_map_mode:
+            self.view.setFocus()
+
+    def _decline_login(self) -> None:
+        node_id = self.manager.current_id
+        if node_id is not None and self.logins is not None:
+            self.logins.decline(node_id)
+        if not self.in_map_mode:
+            self.view.setFocus()
 
     def _answer_permission(self, decision: str) -> None:
         node_id = self.manager.current_id
@@ -1415,6 +1472,8 @@ class MainWindow(QMainWindow):
                 self._place_card(self.choice_dialog)
             if self.permission_popover.isVisible():
                 self._place_permission_popover()
+            if self.login_card.isVisible():
+                self._place_login_card()
             if self.download_toast.isVisible():
                 self._place_download_toast()
             if not self.devtools_panel.isHidden():

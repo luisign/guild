@@ -272,7 +272,7 @@ QFrame#ListPanel QToolButton#PanelTextButton[confirming="true"] {{ color: {p['er
 QFrame#ListPanel QToolButton#PanelTextButton:disabled {{ color: {p['icon_disabled']}; }}
 QFrame#ListPanel QListWidget {{ background: transparent; border: none; outline: none; }}
 
-QFrame#PermissionPopover QLabel#PermissionMessage {{ font-size: 13px; }}
+QFrame#PermissionPopover QLabel#PermissionMessage, QFrame#LoginCard QLabel#PermissionMessage {{ font-size: 13px; }}
 QFrame#PermissionPopover QLabel#PermissionMore {{ color: {p['text_secondary']}; font-size: 12px; }}
 QFrame#ClearDataDialog QLabel#ClearDataTitle {{ font-size: 15px; font-weight: 700; }}
 QFrame#ClearDataDialog QLabel#ClearDataBody {{ font-size: 13px; }}
@@ -295,12 +295,12 @@ QFrame#PrintDialog QLineEdit#PrintPages {{
     selection-background-color: {p['accent']}; selection-color: {p['surface']};
 }}
 QFrame#PrintDialog QLineEdit#PrintPages:focus {{ border: 1px solid {p['accent']}; }}
-QFrame#PermissionPopover QPushButton, QFrame#ClearDataDialog QPushButton, QFrame#SettingsDialog QPushButton, QFrame#PrintDialog QPushButton {{
+QFrame#PermissionPopover QPushButton, QFrame#LoginCard QPushButton, QFrame#ClearDataDialog QPushButton, QFrame#SettingsDialog QPushButton, QFrame#PrintDialog QPushButton {{
     background: {p['surface']}; color: {p['text']}; border: 1px solid {p['border_strong']}; border-radius: 8px;
     padding: 6px 14px; font-weight: 600;
 }}
-QFrame#PermissionPopover QPushButton:hover, QFrame#ClearDataDialog QPushButton:hover, QFrame#SettingsDialog QPushButton:hover, QFrame#PrintDialog QPushButton:hover {{ background: {hover}; }}
-QFrame#PermissionPopover QPushButton:pressed, QFrame#ClearDataDialog QPushButton:pressed, QFrame#SettingsDialog QPushButton:pressed, QFrame#PrintDialog QPushButton:pressed {{ background: {pressed}; }}
+QFrame#PermissionPopover QPushButton:hover, QFrame#LoginCard QPushButton:hover, QFrame#ClearDataDialog QPushButton:hover, QFrame#SettingsDialog QPushButton:hover, QFrame#PrintDialog QPushButton:hover {{ background: {hover}; }}
+QFrame#PermissionPopover QPushButton:pressed, QFrame#LoginCard QPushButton:pressed, QFrame#ClearDataDialog QPushButton:pressed, QFrame#SettingsDialog QPushButton:pressed, QFrame#PrintDialog QPushButton:pressed {{ background: {pressed}; }}
 QFrame#ClearDataDialog QPushButton:focus, QFrame#SettingsDialog QPushButton:focus, QFrame#PrintDialog QPushButton:focus {{ border: 1px solid {p['accent']}; }}
 QFrame#SettingsDialog QPushButton:disabled, QFrame#PrintDialog QPushButton:disabled, QFrame#ClearDataDialog QPushButton:disabled {{ color: {p['icon_disabled']}; border: 1px solid {p['border']}; }}
 QFrame#SettingsDialog QPushButton#SettingsChoice[compact="true"], QFrame#PrintDialog QPushButton#SettingsChoice[compact="true"] {{ padding: 6px 6px; }}
@@ -309,13 +309,13 @@ QFrame#SettingsDialog QPushButton#SettingsChoice:checked:hover, QFrame#PrintDial
 QFrame#SettingsDialog QPushButton#SettingsChoice:checked:pressed, QFrame#PrintDialog QPushButton#SettingsChoice:checked:pressed, QFrame#ClearDataDialog QPushButton#SettingsChoice:checked:pressed {{ background: {blend(p['accent'], 0.7, '#000000')}; }}
 QFrame#PrintDialog QPushButton#SettingsChoice[wide="true"], QFrame#ClearDataDialog QPushButton#SettingsChoice[wide="true"] {{ text-align: left; padding: 6px 12px; }}
 QFrame#PrintDialog QPushButton#PrintStep {{ padding: 0; font-size: 16px; }}
-QFrame#PermissionPopover QPushButton#PermissionAllow, QFrame#ClearDataDialog QPushButton#ClearDataConfirm, QFrame#PrintDialog QPushButton#PrintConfirm {{
+QFrame#PermissionPopover QPushButton#PermissionAllow, QFrame#LoginCard QPushButton#PermissionAllow, QFrame#ClearDataDialog QPushButton#ClearDataConfirm, QFrame#PrintDialog QPushButton#PrintConfirm {{
     background: {p['accent']}; color: {p['surface']}; border: 1px solid {p['accent']};
 }}
-QFrame#PermissionPopover QPushButton#PermissionAllow:hover, QFrame#ClearDataDialog QPushButton#ClearDataConfirm:hover, QFrame#PrintDialog QPushButton#PrintConfirm:hover {{
+QFrame#PermissionPopover QPushButton#PermissionAllow:hover, QFrame#LoginCard QPushButton#PermissionAllow:hover, QFrame#ClearDataDialog QPushButton#ClearDataConfirm:hover, QFrame#PrintDialog QPushButton#PrintConfirm:hover {{
     background: {blend(p['accent'], 0.85, p['surface'])};
 }}
-QFrame#PermissionPopover QPushButton#PermissionAllow:pressed, QFrame#ClearDataDialog QPushButton#ClearDataConfirm:pressed, QFrame#PrintDialog QPushButton#PrintConfirm:pressed {{
+QFrame#PermissionPopover QPushButton#PermissionAllow:pressed, QFrame#LoginCard QPushButton#PermissionAllow:pressed, QFrame#ClearDataDialog QPushButton#ClearDataConfirm:pressed, QFrame#PrintDialog QPushButton#PrintConfirm:pressed {{
     background: {blend(p['accent'], 0.7, '#000000')};
 }}
 QFrame#ClearDataDialog QPushButton#ClearDataConfirm:disabled, QFrame#PrintDialog QPushButton#PrintConfirm:disabled {{
